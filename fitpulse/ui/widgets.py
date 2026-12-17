@@ -613,10 +613,17 @@ class ToastNotification(QFrame):
         self.raise_()
         self._timer.start(duration_ms)
 
-    def reposition(self) -> None:
+    def reposition(self, anchor: QWidget | None = None) -> None:
         parent = self.parentWidget()
         if parent is None:
             return
-        x = max(16, (parent.width() - self.width()) // 2)
-        y = max(16, parent.height() - self.height() - 28)
+        if anchor is not None and anchor.isVisible():
+            origin = anchor.mapTo(parent, anchor.rect().topLeft())
+            x = origin.x() + (anchor.width() - self.width()) // 2
+            y = origin.y() + anchor.height() - self.height() - 28
+        else:
+            x = (parent.width() - self.width()) // 2
+            y = parent.height() - self.height() - 28
+        x = max(16, min(parent.width() - self.width() - 16, x))
+        y = max(16, y)
         self.move(x, y)

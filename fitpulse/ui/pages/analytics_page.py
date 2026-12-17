@@ -277,7 +277,10 @@ class AnalyticsPage(BasePage):
 
     def _build_ui(self) -> None:
         # 1. 页眉 + 右侧时间切换与按需显示的自定义日期
-        header = PageHeader(title="数据统计")
+        header = PageHeader(
+            title="数据统计",
+            subtitle="从活跃频率、训练构成、配速、摄入与体重多维度洞察变化趋势",
+        )
 
         self.range_segment = SegmentedControl(
             [("7d", "近 7 天"), ("30d", "近 30 天"), ("custom", "自定义")],
@@ -372,14 +375,14 @@ class AnalyticsPage(BasePage):
         self.chart_minutes = _ChartCard("训练项目时长", canvas_height=185)
         self.chart_pace = _ChartCard("跑步配速趋势", canvas_height=185)
         self.chart_intake = _ChartCard("每日热量摄入", canvas_height=185)
-        self.chart_meal_pct = _ChartCard("餐次热量占比", canvas_height=135)
+        self.chart_meal_pct = _ChartCard("餐次热量占比", canvas_height=185)
         self.chart_weight = _ChartCard("体重变化趋势", canvas_height=185)
 
         grid.addWidget(self.chart_active, 0, 0)
         grid.addWidget(self.chart_minutes, 0, 1)
         grid.addWidget(self.chart_pace, 1, 0)
         grid.addWidget(self.chart_intake, 1, 1)
-        grid.addWidget(self.chart_meal_pct, 2, 0, Qt.AlignmentFlag.AlignTop)
+        grid.addWidget(self.chart_meal_pct, 2, 0)
         grid.addWidget(self.chart_weight, 2, 1)
 
         self.body_layout.addLayout(grid)

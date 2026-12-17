@@ -141,7 +141,9 @@ class MainWindow(QMainWindow):
             btn = QPushButton(f"  {label}")
             btn.setProperty("navItem", True)
             btn.setCheckable(True)
-            btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            btn.setAutoDefault(False)
+            btn.setDefault(False)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setIcon(
                 get_checkable_icon(
@@ -186,8 +188,10 @@ class MainWindow(QMainWindow):
                 page.mark_dirty()
 
     def show_toast(self, message: str, tone: str = "success") -> None:
-        """显示底部居中 3 秒自动消失的轻量提示。"""
+        """显示在右侧主内容区底部居中、3 秒自动消失的顶层轻量提示。"""
         self._toast.show_message(message, tone=tone)
+        self._toast.reposition(self.stack)
+        self._toast.raise_()
 
     def navigate_to(self, target: str, *, force: bool = False) -> bool:
         """切换到指定功能页面，支持 `page:anchor` 锚点定位与未保存离开确认。"""
@@ -214,6 +218,9 @@ class MainWindow(QMainWindow):
         page = self._pages[page_key]
         self.stack.setCurrentWidget(page)
         page.on_enter(anchor=anchor)
+        if hasattr(self, "_toast") and self._toast.isVisible():
+            self._toast.reposition(self.stack)
+            self._toast.raise_()
         return True
 
     def quick_add(self, page_key: str) -> None:
@@ -225,4 +232,4 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event) -> None:  # type: ignore[override]
         super().resizeEvent(event)
         if hasattr(self, "_toast"):
-            self._toast.reposition()
+            self._toast.reposition(self.stack)

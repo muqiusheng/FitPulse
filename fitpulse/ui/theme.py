@@ -212,7 +212,8 @@ def build_stylesheet() -> str:
     }}
 
     QPushButton[navItem="true"]:focus {{
-        border: 2px solid {c["primary_focus"]};
+        border: 1px solid transparent;
+        outline: none;
     }}
 
     QFrame#PrivacyPill {{
@@ -522,9 +523,10 @@ def build_stylesheet() -> str:
         subcontrol-origin: border;
         subcontrol-position: top right;
         width: 24px;
+        margin: 2px 2px 0px 0px;
         border-left: 1px solid {c["border"]};
         border-bottom: 1px solid {c["border"]};
-        border-top-right-radius: 8px;
+        border-top-right-radius: 6px;
         background-color: {c["bg_subtle"]};
     }}
     QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover {{
@@ -540,8 +542,9 @@ def build_stylesheet() -> str:
         subcontrol-origin: border;
         subcontrol-position: bottom right;
         width: 24px;
+        margin: 0px 2px 2px 0px;
         border-left: 1px solid {c["border"]};
-        border-bottom-right-radius: 8px;
+        border-bottom-right-radius: 6px;
         background-color: {c["bg_subtle"]};
     }}
     QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{
@@ -565,10 +568,11 @@ def build_stylesheet() -> str:
     QComboBox::drop-down, QDateEdit::drop-down {{
         subcontrol-origin: border;
         subcontrol-position: top right;
-        width: 28px;
+        width: 26px;
+        margin: 2px 2px 2px 0px;
         border-left: 1px solid {c["border"]};
-        border-top-right-radius: 8px;
-        border-bottom-right-radius: 8px;
+        border-top-right-radius: 6px;
+        border-bottom-right-radius: 6px;
         background-color: {c["bg_subtle"]};
     }}
     QComboBox::drop-down:hover, QDateEdit::drop-down:hover {{

@@ -61,6 +61,8 @@ def _clear_layout(layout) -> None:
         item = layout.takeAt(0)
         widget = item.widget()
         if widget is not None:
+            widget.hide()
+            widget.setParent(None)
             widget.deleteLater()
         elif item.layout() is not None:
             _clear_layout(item.layout())
@@ -131,8 +133,9 @@ class _MealOverviewRow(QFrame):
     ) -> None:
         super().__init__(parent)
         self.slot = slot
-        border_rule = f"border-bottom: 1px solid #EEF3F1;" if show_divider else "border: none;"
-        self.setStyleSheet(f"QFrame {{ background: transparent; {border_rule} }}")
+        self.setObjectName("MealOverviewRow")
+        border_rule = "border-bottom: 1px solid #EEF3F1;" if show_divider else "border: none;"
+        self.setStyleSheet(f"QFrame#MealOverviewRow {{ background: transparent; {border_rule} }}")
 
         fg, bg, _dark, icon_name = MEAL_COLORS[slot]
         row = QHBoxLayout(self)
@@ -643,10 +646,13 @@ class HomePage(BasePage):
                 workout.kind, (COLORS["primary"], COLORS["primary_soft"], COLORS["primary_hover"])
             )
             row_frame = QFrame()
+            row_frame.setObjectName("WorkoutOverviewRow")
             border_rule = (
                 "border-bottom: 1px solid #EEF3F1;" if idx < len(workouts) - 1 else "border: none;"
             )
-            row_frame.setStyleSheet(f"QFrame {{ background: transparent; {border_rule} }}")
+            row_frame.setStyleSheet(
+                f"QFrame#WorkoutOverviewRow {{ background: transparent; {border_rule} }}"
+            )
 
             row = QHBoxLayout(row_frame)
             row.setContentsMargins(2, 10, 2, 10)
