@@ -187,7 +187,7 @@ class WeightEntryDialog(QDialog):
         btn_row.setSpacing(10)
         btn_row.addStretch(1)
         self.btn_cancel = make_button("取消", "secondary")
-        self.btn_save = make_button("保存修改" if is_edit else "保存", "primary")
+        self.btn_save = make_button("保存修改" if is_edit else "保存记录", "primary")
         self.btn_save.setDefault(True)
         self.btn_save.setAutoDefault(True)
         btn_row.addWidget(self.btn_cancel)
@@ -317,7 +317,7 @@ class WeightsPage(BasePage):
     def _build_ui(self) -> None:
         # 1. 页眉
         header = PageHeader(title="体重监测", subtitle="追踪体重变化趋势与目标进度")
-        self.btn_add = make_button("+ 记体重", "primary")
+        self.btn_add = make_button("记体重", "primary", icon_name="plus")
         self.btn_add.clicked.connect(self.open_add_dialog)
         header.add_action(self.btn_add)
         self.body_layout.addWidget(header)
@@ -516,7 +516,7 @@ class WeightsPage(BasePage):
         self.page_size_combo = QComboBox()
         for sz in (10, 20, 50):
             self.page_size_combo.addItem(f"{sz} 条", sz)
-        self.page_size_combo.setFixedWidth(84)
+        self.page_size_combo.setMinimumWidth(98)
         self.page_size_combo.currentIndexChanged.connect(self._on_page_size_changed)
 
         self.btn_prev = make_button("上一页", "secondary")

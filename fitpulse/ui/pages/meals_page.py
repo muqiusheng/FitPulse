@@ -209,7 +209,7 @@ class MealDialog(QDialog):
         kcal_unit.setObjectName("MetricUnit")
         kcal_row.addWidget(self.kcal_spin, 1)
         kcal_row.addWidget(kcal_unit)
-        kcal_hint = QLabel("kcal，白开水等零热量饮品可填 0")
+        kcal_hint = QLabel("白开水等零热量饮品可填 0")
         kcal_hint.setObjectName("MetricHint")
         kcal_col.addLayout(kcal_row)
         kcal_col.addWidget(kcal_hint)
@@ -379,6 +379,8 @@ class MealSlotCard(CardFrame):
             item = self._items_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
 
         if not meals:
