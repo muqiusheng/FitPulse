@@ -1,6 +1,6 @@
 # FitPulse · 基于Python的个人健身与健康管理系统
 
-当前阶段为开发准备。仓库提供设计文档、可执行建表脚本和协作模板，应用入口及业务功能待开发。
+当前阶段：**已完成全部核心功能（任务 1–7）开发与 T1–T7 验收测试**，可直接本地离线运行。
 
 | 开工时要解决的问题 | 入口 |
 | --- | --- |
@@ -23,4 +23,28 @@ python --version
 python -c "import sqlite3,pathlib; c=sqlite3.connect(':memory:'); c.executescript(pathlib.Path('db/schema.sql').read_text(encoding='utf-8')); print(c.execute('PRAGMA integrity_check').fetchone())"
 ```
 
-预期输出包含 `('ok',)`。进入界面开发阶段后，在项目虚拟环境中安装PySide6和Matplotlib，由首位完成窗口验证的组员记录可用版本及启动命令。
+预期输出包含 `('ok',)`。
+
+## 已验证运行环境与启动命令
+
+- **Python**：`3.12.5`（内置 `sqlite3 3.45.3`，支持 `STRICT` 表）
+- **第三方依赖**（见 [requirements.txt](requirements.txt)）：`PySide6 6.12.1`、`matplotlib 3.11.2`、`pytest 9.2.0`
+
+首次安装依赖：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+启动桌面应用（自动在 `data/fitpulse.db` 创建本地数据库）：
+
+```powershell
+.\.venv\Scripts\python.exe -m fitpulse
+```
+
+运行全部自动化测试（含 T1–T7 验收用例）：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
