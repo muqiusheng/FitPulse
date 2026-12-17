@@ -1,11 +1,10 @@
-"""FitPulse 主窗口：左侧导航栏 + 右侧多页面堆叠容器。"""
+"""FitPulse 主窗口：现代化左侧图标导航栏 + 多页面容器 + 全局 Toast。"""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .icons import get_checkable_icon, get_pixmap
 from .pages import (
     AnalyticsPage,
     HomePage,
@@ -27,18 +27,20 @@ from .pages import (
     WorkoutsPage,
 )
 from .pages.base import BasePage
+from .theme import COLORS
+from .widgets import ToastNotification
 
 if TYPE_CHECKING:
     from fitpulse.storage import Database
 
 
-NAV_ITEMS: tuple[tuple[str, str], ...] = (
-    ("home", "首页"),
-    ("workouts", "运动"),
-    ("meals", "饮食"),
-    ("weights", "体重"),
-    ("analytics", "统计"),
-    ("profile", "我的"),
+NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
+    ("home", "首页", "home"),
+    ("workouts", "运动", "activity"),
+    ("meals", "饮食", "utensils"),
+    ("weights", "体重", "gauge"),
+    ("analytics", "统计", "bar-chart"),
+    ("profile", "我的", "user"),
 )
 
 
@@ -52,7 +54,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.db = db
-        self.setWindowTitle("FitPulse · 个人健身与健康管理系统")
+        self.setWindowTitle("FitPulse · 个人健身与健康管理")
         self.resize(1280, 720)
         self.setMinimumSize(1024, 640)
 
@@ -60,9 +62,11 @@ class MainWindow(QMainWindow):
         self._nav_buttons: dict[str, QPushButton] = {}
         self._nav_group = QButtonGroup(self)
         self._nav_group.setExclusive(True)
+        self._current_key: str | None = None
 
         self._build_ui()
-        self.navigate_to("home")
+        self._toast = ToastNotification(self)
+        self.navigate_to("home", force=True)
 
     def _build_ui(self) -> None:
         root = QWidget()
@@ -74,11 +78,8 @@ class MainWindow(QMainWindow):
         sidebar = self._build_sidebar()
         self.stack = QStackedWidget()
 
-        home_page = HomePage(db=self.db)
-        home_page.navigate_requested.connect(self.navigate_to)
-
         page_instances: dict[str, BasePage] = {
-            "home": home_page,
+            "home": HomePage(db=self.db),
             "workouts": WorkoutsPage(db=self.db),
             "meals": MealsPage(db=self.db),
             "weights": WeightsPage(db=self.db),
@@ -86,9 +87,14 @@ class MainWindow(QMainWindow):
             "profile": ProfilePage(db=self.db),
         }
 
-        for key, _label in NAV_ITEMS:
+        for key, _label, _icon in NAV_ITEMS:
             page = page_instances[key]
-            page.data_changed.connect(self._on_any_data_changed)
+            page.data_changed.connect(
+                lambda src=key: self._on_any_data_changed(src)
+            )
+            page.toast_requested.connect(self.show_toast)
+            page.navigate_requested.connect(self.navigate_to)
+            page.quick_add_requested.connect(self.quick_add)
             self._pages[key] = page
             self.stack.addWidget(page)
 
@@ -99,26 +105,28 @@ class MainWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(220)
+        sidebar.setFixedWidth(216)
 
         layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(16, 22, 16, 18)
-        layout.setSpacing(8)
+        layout.setContentsMargins(16, 24, 16, 18)
+        layout.setSpacing(6)
 
-        # 品牌标题区
+        # 品牌标识区（心率脉冲 SVG 图标）
         brand_row = QHBoxLayout()
-        brand_row.setSpacing(10)
+        brand_row.setContentsMargins(4, 0, 0, 0)
+        brand_row.setSpacing(11)
 
-        logo = QLabel("FP")
+        logo = QLabel()
         logo.setObjectName("BrandLogo")
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        logo.setFixedSize(38, 38)
+        logo.setFixedSize(40, 40)
+        logo.setPixmap(get_pixmap("heart-pulse", color="#FFFFFF", size=22, stroke_width=2.1))
 
         brand_text = QVBoxLayout()
-        brand_text.setSpacing(2)
+        brand_text.setSpacing(1)
         title = QLabel("FitPulse")
         title.setObjectName("BrandTitle")
-        subtitle = QLabel("个人健身与健康管理")
+        subtitle = QLabel("健康与健身管家")
         subtitle.setObjectName("BrandSubtitle")
         brand_text.addWidget(title)
         brand_text.addWidget(subtitle)
@@ -126,58 +134,95 @@ class MainWindow(QMainWindow):
         brand_row.addWidget(logo)
         brand_row.addLayout(brand_text, 1)
         layout.addLayout(brand_row)
-        layout.addSpacing(18)
+        layout.addSpacing(22)
 
-        # 6 个主导航入口（顺序与 PRODUCT.md 完全一致）
-        for key, label in NAV_ITEMS:
-            btn = QPushButton(label)
+        # 6 个主导航入口（顺序与 PRODUCT.md 完全一致，TabFocus 避免鼠标点击残留焦点框）
+        for key, label, icon_name in NAV_ITEMS:
+            btn = QPushButton(f"  {label}")
             btn.setProperty("navItem", True)
             btn.setCheckable(True)
+            btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda _checked=False, target=key: self.navigate_to(target))
+            btn.setIcon(
+                get_checkable_icon(
+                    icon_name,
+                    normal_color=COLORS["text_muted"],
+                    active_color=COLORS["primary_hover"],
+                    size=18,
+                )
+            )
+            btn.setIconSize(QSize(18, 18))
+            btn.clicked.connect(lambda _c=False, target=key: self.navigate_to(target))
             self._nav_group.addButton(btn)
             self._nav_buttons[key] = btn
             layout.addWidget(btn)
 
         layout.addStretch(1)
 
-        # 底部本地数据库状态提示条
+        # 底部轻量隐私提示（不暴露底层数据库路径与技术术语）
         pill = QFrame()
-        pill.setObjectName("StoragePill")
+        pill.setObjectName("PrivacyPill")
         pill_layout = QHBoxLayout(pill)
         pill_layout.setContentsMargins(12, 10, 12, 10)
         pill_layout.setSpacing(8)
 
-        dot = QLabel()
-        dot.setObjectName("StorageDot")
-        dot.setFixedSize(8, 8)
+        shield = QLabel()
+        shield.setFixedSize(16, 16)
+        shield.setPixmap(get_pixmap("shield-check", color=COLORS["primary"], size=16))
 
-        storage_label = QLabel("SQLite 本地存储已就绪")
-        storage_label.setObjectName("StorageText")
-        if self.db is not None:
-            db_path = getattr(self.db, "path", None)
-            if isinstance(db_path, (Path, str)):
-                pill.setToolTip(f"数据库位置：{db_path}")
+        privacy_label = QLabel("数据仅存本机 · 离线安全")
+        privacy_label.setObjectName("PrivacyText")
 
-        pill_layout.addWidget(dot)
-        pill_layout.addWidget(storage_label, 1)
+        pill_layout.addWidget(shield)
+        pill_layout.addWidget(privacy_label, 1)
         layout.addWidget(pill)
 
         return sidebar
 
-    def _on_any_data_changed(self) -> None:
-        """任意模块完成写入后，刷新首页汇总并保持当前页同步。"""
-        home = self._pages.get("home")
-        if home is not None and self.stack.currentWidget() is not home:
-            home.refresh_data()
+    def _on_any_data_changed(self, source_key: str) -> None:
+        """某页面写入数据后，仅将其他页面标记为脏，避免后台重复查询与卡顿重绘。"""
+        for key, page in self._pages.items():
+            if key != source_key:
+                page.mark_dirty()
 
-    def navigate_to(self, page_key: str) -> None:
-        """切换到指定功能页面，并刷新该页数据。"""
+    def show_toast(self, message: str, tone: str = "success") -> None:
+        """显示底部居中 3 秒自动消失的轻量提示。"""
+        self._toast.show_message(message, tone=tone)
+
+    def navigate_to(self, target: str, *, force: bool = False) -> bool:
+        """切换到指定功能页面，支持 `page:anchor` 锚点定位与未保存离开确认。"""
+        if ":" in target:
+            page_key, anchor = target.split(":", 1)
+        else:
+            page_key, anchor = target, None
+
         if page_key not in self._pages:
-            return
+            return False
+
+        if not force and self._current_key is not None and self._current_key != page_key:
+            current_page = self._pages[self._current_key]
+            if not current_page.can_leave():
+                # 还原侧边栏选中态
+                self._nav_buttons[self._current_key].setChecked(True)
+                return False
+
+        self._current_key = page_key
         btn = self._nav_buttons[page_key]
         if not btn.isChecked():
             btn.setChecked(True)
+
         page = self._pages[page_key]
         self.stack.setCurrentWidget(page)
-        page.refresh_data()
+        page.on_enter(anchor=anchor)
+        return True
+
+    def quick_add(self, page_key: str) -> None:
+        """切换至目标模块并直接弹出该模块的新增录入弹窗。"""
+        if self.navigate_to(page_key):
+            page = self._pages[page_key]
+            QTimer.singleShot(0, page.open_add_dialog)
+
+    def resizeEvent(self, event) -> None:  # type: ignore[override]
+        super().resizeEvent(event)
+        if hasattr(self, "_toast"):
+            self._toast.reposition()
