@@ -37,6 +37,11 @@ class BasePage(QScrollArea):
 
         self.setWidget(self._container)
 
+    def set_database(self, db: Database | None) -> None:
+        """切换底层数据库连接并标记当前页待刷新。"""
+        self.db = db
+        self._dirty = True
+
     def mark_dirty(self) -> None:
         """标记当前页数据已过期，下次进入时自动刷新。"""
         self._dirty = True

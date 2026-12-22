@@ -314,6 +314,20 @@ class WeightsPage(BasePage):
         self.refresh_data()
         self._dirty = False
 
+    def set_database(self, db: Database | None) -> None:
+        super().set_database(db)
+        self.service = (
+            ProfileWeightService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self.goal_service = (
+            GoalService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self._current_page = 1
+        self._total_count = 0
+        self._latest_weight = None
+        self._current_goals = Goals()
+        self._page_items = []
+
     def _build_ui(self) -> None:
         # 1. 页眉
         header = PageHeader(title="体重监测", subtitle="追踪体重变化趋势与目标进度")

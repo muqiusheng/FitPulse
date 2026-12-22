@@ -219,10 +219,23 @@ class HomePage(BasePage):
         self._service: FitPulseService | None = (
             FitPulseService(db, today_fn=today_fn) if db is not None else None
         )
+        self._account_name: str | None = None
         self._latest_progress: Progress | None = None
 
         self._build_ui()
         self.refresh_data()
+
+    def set_account_name(self, name: str | None) -> None:
+        """设置当前展示的账号名称，使首页问候语随账号切换同步更新。"""
+        self._account_name = name
+        self.header.title_label.setText(self._format_greeting(self._today_fn()))
+
+    def set_database(self, db: Database | None) -> None:
+        super().set_database(db)
+        self._service = (
+            FitPulseService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self._latest_progress = None
 
     def _build_ui(self) -> None:
         today = self._today_fn()
@@ -384,10 +397,11 @@ class HomePage(BasePage):
         self.setTabOrder(self.btn_quick_workout, self.btn_quick_meal)
         self.setTabOrder(self.btn_quick_meal, self.btn_quick_weight)
 
-    @staticmethod
-    def _format_greeting(today: date) -> str:
+    def _format_greeting(self, today: date) -> str:
         greeting = _greeting_for_hour(datetime.now().hour)
         weekday = _WEEKDAY_CN[today.weekday()]
+        if self._account_name:
+            return f"{greeting}，{self._account_name} · {today.month} 月 {today.day} 日 {weekday}"
         return f"{greeting}，今天是 {today.month} 月 {today.day} 日 {weekday}"
 
     def _has_any_user_data(self) -> bool:

@@ -102,6 +102,19 @@ class ProfilePage(BasePage):
         self.refresh_data()
         self._dirty = False
 
+    def set_database(self, db: Database | None) -> None:
+        super().set_database(db)
+        self.service = (
+            ProfileWeightService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self.goal_service = (
+            GoalService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self._current_profile = None
+        self._current_goals = Goals()
+        self._has_any_weight = False
+        self._latest_weight = None
+
     def _build_ui(self) -> None:
         # 居中限宽容器，避免超宽屏输入框过长
         wrapper = QWidget()
