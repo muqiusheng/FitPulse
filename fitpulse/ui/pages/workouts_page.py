@@ -334,6 +334,23 @@ class WorkoutsPage(BasePage):
         self._build_ui()
         self.refresh_data()
 
+    def set_database(self, db: Database | None) -> None:
+        super().set_database(db)
+        self._service = (
+            FitPulseService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self._page = 1
+        self._total = 0
+        self._current_items = []
+        self._range_mode = "7d"
+        self._active_kind = None
+        self.range_seg.set_value("7d")
+        self._set_custom_dates_visible(False)
+        self.kind_filter_combo.blockSignals(True)
+        self.kind_filter_combo.setCurrentIndex(0)
+        self.kind_filter_combo.blockSignals(False)
+        self.btn_add.setEnabled(self._service is not None)
+
     def _build_ui(self) -> None:
         # 1. 顶部页眉
         header = PageHeader(

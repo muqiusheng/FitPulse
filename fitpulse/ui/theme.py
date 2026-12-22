@@ -227,6 +227,31 @@ def build_stylesheet() -> str:
         font-size: 12px;
     }}
 
+    /* ===== 侧边栏与弹窗账号切换组件 ===== */
+    QFrame#AccountSwitchCard {{
+        background-color: {c["bg_subtle"]};
+        border: 1px solid {c["border"]};
+        border-radius: 12px;
+    }}
+    QFrame#AccountSwitchCard:hover {{
+        background-color: #F4FBF9;
+        border: 1px solid {c["primary_border"]};
+    }}
+
+    QFrame#AccountOptionCard {{
+        background-color: {c["bg_surface"]};
+        border: 1px solid {c["border"]};
+        border-radius: 12px;
+    }}
+    QFrame#AccountOptionCard:hover {{
+        background-color: #F4FBF9;
+        border: 1px solid {c["primary_border"]};
+    }}
+    QFrame#AccountOptionCard[active="true"] {{
+        background-color: {c["primary_soft"]};
+        border: 1.5px solid {c["primary"]};
+    }}
+
     /* ===== 通用卡片 ===== */
     QFrame[card="true"] {{
         background-color: {c["bg_surface"]};

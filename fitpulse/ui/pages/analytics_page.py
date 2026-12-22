@@ -275,6 +275,18 @@ class AnalyticsPage(BasePage):
         self.refresh_data()
         self._dirty = False
 
+    def set_database(self, db: Database | None) -> None:
+        super().set_database(db)
+        self.service = (
+            AnalyticsService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self.goal_service = (
+            GoalService(db, today_fn=self._today_fn) if db is not None else None
+        )
+        self._last_analysis = None
+        self._last_active_days = []
+        self._last_range = None
+
     def _build_ui(self) -> None:
         # 1. 页眉 + 右侧时间切换与按需显示的自定义日期
         header = PageHeader(
