@@ -83,7 +83,6 @@ export async function renderWeightsPage(root, app) {
       <header class="page-header">
         <div>
           <h1 class="page-title">体重监测</h1>
-          <p class="page-subtitle">追踪体重长期走势与目标差距，减少单日短期波动焦虑</p>
         </div>
         <div class="header-actions">
           <div id="weightRangeSeg"></div>
@@ -131,10 +130,10 @@ export async function renderWeightsPage(root, app) {
 
       <section class="card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">体重变化曲线</h2>
-            <p class="card-subtitle">鼠标沿曲线滑动，实时查看任意日期体重与距目标差值</p>
-          </div>
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon">${icon("trendingDown", 15)}</span>
+            <span>体重变化曲线</span>
+          </h2>
           <span class="subtle num" style="font-size:12px;">共 ${series.length} 个测量点</span>
         </div>
         <div id="weightMainChart"></div>
@@ -142,8 +141,10 @@ export async function renderWeightsPage(root, app) {
 
       <section class="card">
         <div class="card-head">
-          <h2 class="card-title">历史称重明细</h2>
-          <span class="subtle" style="font-size:12px;">悬停行可快速修正或删除</span>
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon muted">${icon("table", 15)}</span>
+            <span>历史称重明细</span>
+          </h2>
         </div>
         <div id="weightTableHost"></div>
       </section>

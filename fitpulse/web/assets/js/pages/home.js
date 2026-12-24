@@ -16,33 +16,21 @@ import {
   escapeHtml,
   fmtKg,
   fmtNum,
-  formatChineseDate,
   getTimeGreeting,
 } from "../api.js";
 import { renderWeightChart } from "../charts.js";
-import { createSegmented, openQuickLogDrawer, showToast } from "../components.js";
+import {
+  createSegmented,
+  openQuickLogDrawer,
+  openWorkoutTimerModal,
+  showToast,
+} from "../components.js";
 import { icon } from "../icons.js";
 
 export async function renderHomePage(root, app) {
   const data = await api.getOverview();
   const { account, profile, progress, today, week_summary: weekSum } = data;
   const goals = progress.goals;
-
-  // 副标题目标摘要
-  let subParts = [formatChineseDate(today)];
-  if (profile?.goal_text) {
-    subParts.push(profile.goal_text);
-  }
-  if (goals.target_kg !== null && progress.latest) {
-    const diff = progress.latest.kg - goals.target_kg;
-    if (Math.abs(diff) < 0.05) {
-      subParts.push("已达成目标体重");
-    } else if (diff > 0) {
-      subParts.push(`距目标体重还差 ${diff.toFixed(1)} kg`);
-    } else {
-      subParts.push(`距目标体重还差 ${Math.abs(diff).toFixed(1)} kg`);
-    }
-  }
 
   // KPI 1: 今日热量
   const intake = progress.intake_kcal;
@@ -120,12 +108,12 @@ export async function renderHomePage(root, app) {
       <header class="page-header">
         <div>
           <h1 class="page-title">${getTimeGreeting()}，${escapeHtml(account.name)}</h1>
-          <p class="page-subtitle">${escapeHtml(subParts.join(" · "))}</p>
         </div>
         <div class="header-actions">
+          <button type="button" class="btn" id="btnHomeTimer">${icon("timer", 15)} 训练计时</button>
           <button type="button" class="btn" id="btnQuickWeight">${icon("scale", 15)} 记体重</button>
           <button type="button" class="btn" id="btnQuickWorkout">${icon("activity", 15)} 记运动</button>
-          <button type="button" class="btn btn-primary" id="btnQuickAny">${icon("plus", 15)} 原地记一笔</button>
+          <button type="button" class="btn btn-primary" id="btnQuickAny">${icon("plus", 15)} 快速记一笔</button>
         </div>
       </header>
 
@@ -205,10 +193,10 @@ export async function renderHomePage(root, app) {
       <section class="grid-home-bottom">
         <article class="card">
           <div class="card-head">
-            <div>
-              <h2 class="card-title">体重平滑趋势</h2>
-              <p class="card-subtitle">鼠标悬停曲线查看每日精确体重与目标差值</p>
-            </div>
+            <h2 class="card-title card-title-row">
+              <span class="card-title-icon">${icon("trendingDown", 15)}</span>
+              <span>体重平滑趋势</span>
+            </h2>
             <div id="homeRangeSeg"></div>
           </div>
           <div id="homeWeightChart"></div>
@@ -216,10 +204,10 @@ export async function renderHomePage(root, app) {
 
         <article class="card" style="display:flex;flex-direction:column;">
           <div class="card-head" style="margin-bottom:10px;">
-            <div>
-              <h2 class="card-title">今日饮食速记</h2>
-              <p class="card-subtitle">点芯片一键录入，悬停记录可删除并 4 秒内撤销</p>
-            </div>
+            <h2 class="card-title card-title-row">
+              <span class="card-title-icon warn">${icon("utensils", 15)}</span>
+              <span>今日饮食速记</span>
+            </h2>
             <button type="button" class="btn btn-sm btn-ghost" id="btnViewMeals">全部 →</button>
           </div>
           <div class="chip-row" style="margin-bottom:12px;">
@@ -236,10 +224,10 @@ export async function renderHomePage(root, app) {
 
       <section class="card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">近期运动动态</h2>
-            <p class="card-subtitle">最近 6 条训练记录，悬停可直接编辑或删除</p>
-          </div>
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon info">${icon("activity", 15)}</span>
+            <span>近期运动动态</span>
+          </h2>
           <button type="button" class="btn btn-sm btn-ghost" id="btnViewWorkouts">查看全部运动 →</button>
         </div>
         <div id="homeWorkoutsList"></div>
@@ -248,6 +236,9 @@ export async function renderHomePage(root, app) {
   `;
 
   // 快捷按钮绑定
+  root.querySelector("#btnHomeTimer")?.addEventListener("click", () =>
+    openWorkoutTimerModal(app)
+  );
   root.querySelector("#btnQuickWeight")?.addEventListener("click", () =>
     openQuickLogDrawer(app, { tab: "weight", recentFoods: data.recent_foods })
   );

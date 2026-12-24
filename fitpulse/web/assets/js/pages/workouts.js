@@ -14,7 +14,13 @@ import {
   fmtPace,
   shiftIsoDate,
 } from "../api.js";
-import { createSegmented, openQuickLogDrawer, showToast } from "../components.js";
+import {
+  createSegmented,
+  openExportModal,
+  openQuickLogDrawer,
+  openWorkoutTimerModal,
+  showToast,
+} from "../components.js";
 import { icon } from "../icons.js";
 
 const state = {
@@ -57,9 +63,10 @@ export async function renderWorkoutsPage(root, app) {
       <header class="page-header">
         <div>
           <h1 class="page-title">运动记录</h1>
-          <p class="page-subtitle">记录跑步、步行、骑行、游泳与力量健身，自动汇总配速与消耗</p>
         </div>
         <div class="header-actions">
+          <button type="button" class="btn" id="btnWorkoutTimer">${icon("timer", 15)} 训练计时</button>
+          <button type="button" class="btn" id="btnWorkoutExport">${icon("download", 15)} 导出</button>
           <button type="button" class="btn btn-primary" id="btnAddWorkout">${icon("plus", 15)} 记一笔运动</button>
         </div>
       </header>
@@ -169,6 +176,12 @@ export async function renderWorkoutsPage(root, app) {
     });
   });
 
+  root.querySelector("#btnWorkoutTimer").addEventListener("click", () =>
+    openWorkoutTimerModal(app)
+  );
+  root.querySelector("#btnWorkoutExport").addEventListener("click", () =>
+    openExportModal(app, { start: bounds.start, end: bounds.end })
+  );
   root.querySelector("#btnAddWorkout").addEventListener("click", () =>
     openQuickLogDrawer(app, { tab: "workout" })
   );

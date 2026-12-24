@@ -13,6 +13,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 from fitpulse.accounts import AccountInfo, AccountManager
@@ -35,6 +36,9 @@ from fitpulse.models import (
     WorkoutInput,
 )
 from fitpulse.services import FitPulseService
+from fitpulse.services.export import (
+    ExportPayload, build_export, export_metadata, reveal_export_file, save_export_file,
+)
 
 _ERROR_HTTP_STATUS: dict[str, int] = {
     INVALID_INPUT: 400,
@@ -205,9 +209,11 @@ class FitPulseApiApp:
         account_manager: AccountManager,
         *,
         today_fn: Callable[[], date] = date.today,
+        export_opener: Callable[[Path], None] | None = None,
     ) -> None:
         self._accounts = account_manager
         self._today_fn = today_fn
+        self._export_opener = export_opener
         self._lock = threading.RLock()
 
     @property
@@ -230,8 +236,8 @@ class FitPulseApiApp:
         path: str,
         query: dict[str, list[str]] | None = None,
         body: dict[str, Any] | None = None,
-    ) -> tuple[int, dict[str, Any]]:
-        """分发 REST 请求，返回 `(http_status, json_payload)`。"""
+    ) -> tuple[int, dict[str, Any] | ExportPayload]:
+        """分发 REST 请求，返回 JSON 数据或下载文件。"""
         query = query or {}
         body = body or {}
         clean_path = path.rstrip("/") or "/"
@@ -263,7 +269,7 @@ class FitPulseApiApp:
         parts: list[str],
         query: dict[str, list[str]],
         body: dict[str, Any],
-    ) -> tuple[int, dict[str, Any]]:
+    ) -> tuple[int, dict[str, Any] | ExportPayload]:
         if len(parts) < 2 or parts[0] != "api":
             raise FitPulseError(NOT_FOUND, "未找到对应的 API 接口")
 
@@ -320,7 +326,44 @@ class FitPulseApiApp:
         if resource == "analytics" and len(parts) == 2 and method == "GET":
             return 200, self._get_analytics(query)
 
+        if resource == "export":
+            return self._handle_export(method, parts[2:], query, body)
+
         raise FitPulseError(NOT_FOUND, f"不支持的接口请求：{method} /{'/'.join(parts)}")
+
+    def _handle_export(
+        self, method: str, sub: list[str], query: dict[str, list[str]], body: dict[str, Any],
+    ) -> tuple[int, dict[str, Any] | ExportPayload]:
+        directory = self._accounts.data_dir / "exports"
+        if sub == ["reveal"] and method == "POST":
+            path = reveal_export_file(directory, body.get("filename"), self._export_opener)
+            return 200, {"ok": True, "path": str(path)}
+
+        with self._lock:
+            if sub == ["meta"] and method == "GET":
+                account = self._accounts.active_account()
+                with self._accounts.open_database(account.id) as db:
+                    return 200, export_metadata(db, account, directory)
+
+            download = not sub and method == "GET"
+            if not download and not (sub == ["save"] and method == "POST"):
+                raise FitPulseError(NOT_FOUND, "未找到对应的导出接口")
+            options = {key: values[0] for key, values in query.items() if values} if download else body
+            start = _parse_date(options.get("start"), "start")
+            end = _parse_date(options.get("end"), "end")
+            account = self._accounts.active_account()
+            with self._accounts.open_database(account.id) as db:
+                payload = build_export(
+                    db, account, options.get("format", "xlsx"), today=self._today_fn(),
+                    start=start, end=end, modules=options.get("modules"),
+                )
+            if download:
+                return 200, payload
+            path = save_export_file(payload, directory)
+            return 200, {
+                "path": str(path), "filename": path.name, "size_bytes": len(payload.data),
+                "format": payload.format, "record_counts": payload.record_counts,
+            }
 
     # ------------------------------------------------------------------
     # 账号管理
@@ -809,7 +852,9 @@ class FitPulseApiApp:
     def _get_analytics(self, query: dict[str, list[str]]) -> dict[str, Any]:
         today = self._today_fn()
         end = _parse_date(_query_one(query, "end"), "end") or today
-        start = _parse_date(_query_one(query, "start"), "start") or (end - timedelta(days=29))
+        start = _parse_date(_query_one(query, "start"), "start") or date.fromordinal(
+            max(1, end.toordinal() - 29)
+        )
 
         def _collect(svc: FitPulseService) -> dict[str, Any]:
             analysis = svc.analyze(start, end)
@@ -856,6 +901,7 @@ class FitPulseApiApp:
                 "weights": [_serialize_weight(w) for w in analysis.weights],
                 "goals": _serialize_goals(goals),
                 "profile": _serialize_profile(profile),
+                "deep": svc.deep_analyze(start, end),
             }
 
         return self._with_service(_collect)

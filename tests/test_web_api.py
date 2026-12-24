@@ -103,8 +103,22 @@ def test_meta_and_five_demo_accounts_overview(api_app: FitPulseApiApp) -> None:
         query={"start": ["2026-05-17"], "end": ["2026-06-15"]},
     )
     assert status == 200
+    assert set(an) == {
+        "start", "end", "today", "total_days", "active_days", "active_count", "active_pct",
+        "minutes_by_kind", "total_minutes", "pace_by_day", "avg_pace", "intake_by_day",
+        "recorded_meal_days", "avg_intake_kcal", "meal_pct", "weights", "goals", "profile", "deep",
+    }
     assert an["pace_by_day"] == []
     assert any(item["kcal"] is None for item in an["intake_by_day"])
+    deep = an["deep"]
+    assert len(deep) == 12
+    assert deep["summary"]["total_days"] == an["total_days"]
+    assert deep["summary"]["total_minutes"] == an["total_minutes"]
+    assert deep["summary"]["active_count"] == an["active_count"]
+    assert [(item["day"], item["intake_kcal"]) for item in deep["energy_by_day"]] == [
+        (item["day"], item["kcal"]) for item in an["intake_by_day"]
+    ]
+    assert 0 <= deep["health_score"]["total"] <= 100
 
     # new_user: 完全空白账号
     api_app.handle("POST", "/api/accounts/switch", body={"id": "new_user"})

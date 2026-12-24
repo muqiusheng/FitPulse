@@ -72,7 +72,6 @@ async function renderDailyMode(root, app) {
       <header class="page-header">
         <div>
           <h1 class="page-title">饮食管理</h1>
-          <p class="page-subtitle">按早、午、晚、加餐梳理每日热量结构，支持 0 kcal 饮品记录</p>
         </div>
         <div class="header-actions">
           <div id="mealsModeSeg"></div>
@@ -245,7 +244,6 @@ async function renderHistoryMode(root, app) {
       <header class="page-header">
         <div>
           <h1 class="page-title">饮食管理</h1>
-          <p class="page-subtitle">按日期范围与餐次检索全部历史饮食明细</p>
         </div>
         <div class="header-actions">
           <div id="mealsModeSeg"></div>

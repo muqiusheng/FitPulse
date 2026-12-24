@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from ..models import (
     Analysis, Goals, Kind, Meal, MealInput, Page, Profile, Progress, Slot,
@@ -102,3 +103,6 @@ class FitPulseService:
 
     def active_days(self, start: date, end: date) -> list[date]:
         return self.analytics.active_days(start, end)
+
+    def deep_analyze(self, start: date, end: date) -> dict[str, Any]:
+        return self.analytics.deep_analyze(start, end)

@@ -10,6 +10,8 @@ import {
   closeModal,
   openAccountModal,
   openCommandPalette,
+  openExportModal,
+  openWorkoutTimerModal,
   showToast,
 } from "./components.js";
 import { icon } from "./icons.js";
@@ -63,6 +65,8 @@ class FitPulseApp {
   mountSidebarChrome() {
     document.getElementById("sidebarAcctChevron").innerHTML = icon("chevronsUpDown", 14);
     document.getElementById("cmdSearchIcon").innerHTML = icon("search", 14);
+    document.getElementById("iconSidebarTimer").innerHTML = icon("timer", 14);
+    document.getElementById("iconSidebarExport").innerHTML = icon("download", 14);
     document.getElementById("iconSun").innerHTML = icon("sun", 14);
     document.getElementById("iconMoon").innerHTML = icon("moon", 14);
 
@@ -84,13 +88,19 @@ class FitPulseApp {
       btn.addEventListener("click", () => this.navigate(btn.dataset.nav));
     });
 
-    // 账号弹窗 & 命令面板
+    // 账号弹窗、命令面板、训练计时器与数据导出中心
     document
       .getElementById("acctSwitcherBtn")
       .addEventListener("click", () => openAccountModal(this));
     document
       .getElementById("cmdTriggerBtn")
       .addEventListener("click", () => openCommandPalette(this));
+    document
+      .getElementById("sidebarTimerBtn")
+      .addEventListener("click", () => openWorkoutTimerModal(this));
+    document
+      .getElementById("sidebarExportBtn")
+      .addEventListener("click", () => openExportModal(this));
 
     // 双主题切换（暖石白昼 stone ↔ 静谧深空暗黑 obsidian）
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {

@@ -30,11 +30,10 @@
           </div>
           <div class="brand-text">
             <span class="brand-name">FitPulse</span>
-            <span class="brand-badge">离线健康</span>
           </div>
         </div>
 
-        <button type="button" class="acct-switcher-btn" id="acctSwitcherBtn" title="切换或管理本地测试账号">
+        <button type="button" class="acct-switcher-btn" id="acctSwitcherBtn" title="切换或管理本地账号">
           <span class="acct-avatar" id="sidebarAvatar">林</span>
           <span class="acct-meta">
             <span class="acct-name" id="sidebarAcctName">加载中…</span>
@@ -57,6 +56,16 @@
       </nav>
 
       <div class="sidebar-footer">
+        <div class="sidebar-tools">
+          <button type="button" class="sidebar-tool-btn" id="sidebarTimerBtn" title="专注训练计时器">
+            <span class="sidebar-tool-icon" id="iconSidebarTimer"></span>
+            <span>训练计时</span>
+          </button>
+          <button type="button" class="sidebar-tool-btn" id="sidebarExportBtn" title="导出本地数据 (CSV / Excel / JSON / TXT / SQLite)">
+            <span class="sidebar-tool-icon" id="iconSidebarExport"></span>
+            <span>导出数据</span>
+          </button>
+        </div>
         <div class="theme-switch" id="themeSwitch" role="group" aria-label="切换白昼与深空暗黑主题">
           <div class="theme-thumb" id="themeThumb"></div>
           <button type="button" class="theme-opt" data-theme-choice="stone" id="themeBtnStone">
@@ -67,10 +76,6 @@
             <span class="theme-opt-icon" id="iconMoon"></span>
             <span>夜间</span>
           </button>
-        </div>
-        <div class="sidebar-footnote">
-          <span class="status-dot"></span>
-          <span>本地 SQLite 独立存储</span>
         </div>
       </div>
     </aside>
@@ -89,7 +94,7 @@
     </main>
   </div>
 
-  <!-- 全局弹层容器：命令面板、Modal、Drawer、Toast -->
+  <!-- 全局弹层容器：居中弹窗、上浮记录表单、顶部轻提示 -->
   <div id="modalLayer" class="overlay-layer" aria-hidden="true"></div>
   <div id="drawerLayer" class="drawer-layer" aria-hidden="true"></div>
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>

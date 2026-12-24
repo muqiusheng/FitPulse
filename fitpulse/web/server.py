@@ -10,9 +10,10 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from fitpulse.accounts import AccountManager
+from fitpulse.services.export import ExportPayload
 
 from .api import FitPulseApiApp
 
@@ -53,9 +54,10 @@ class FitPulseWebServer:
         port: int = 0,
         today_fn: Callable[[], date] = date.today,
         assets_dir: Path | None = None,
+        export_opener: Callable[[Path], None] | None = None,
     ) -> None:
         self._accounts = account_manager or AccountManager()
-        self._api = FitPulseApiApp(self._accounts, today_fn=today_fn)
+        self._api = FitPulseApiApp(self._accounts, today_fn=today_fn, export_opener=export_opener)
         self._host = host
         self._requested_port = port
         self._assets_dir = (assets_dir or ASSETS_DIR).resolve()
@@ -94,12 +96,15 @@ class FitPulseWebServer:
                 content_type: str,
                 *,
                 cache_control: str = "no-store",
+                disposition: str | None = None,
             ) -> None:
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", cache_control)
                 self.send_header("X-Content-Type-Options", "nosniff")
+                if disposition is not None:
+                    self.send_header("Content-Disposition", disposition)
                 self.end_headers()
                 if self.command != "HEAD":
                     self.wfile.write(data)
@@ -174,9 +179,17 @@ class FitPulseWebServer:
                             return
                         assert parsed_body is not None
                         body = parsed_body
-                    query = parse_qs(parsed.query, keep_blank_values=False)
+                    query = parse_qs(parsed.query, keep_blank_values=req_path.rstrip("/") == "/api/export")
                     status, payload = api.handle(method, req_path, query=query, body=body)
-                    self._send_json(status, payload)
+                    if isinstance(payload, ExportPayload):
+                        encoded = quote(payload.filename, safe="")
+                        fallback = payload.filename.encode("ascii", "replace").decode("ascii")
+                        self._send_bytes(
+                            status, payload.data, payload.media_type,
+                            disposition=f'attachment; filename="{fallback}"; filename*=UTF-8\'\'{encoded}',
+                        )
+                    else:
+                        self._send_json(status, payload)
                     return
 
                 if method in ("GET", "HEAD"):

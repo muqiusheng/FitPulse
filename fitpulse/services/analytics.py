@@ -1,11 +1,14 @@
 import sqlite3
 from collections.abc import Callable
 from datetime import date, timedelta
+from typing import Any
 
 from ..models import (
     INVALID_INPUT, KIND_LABELS, SLOT_LABELS, STORAGE_ERROR, Analysis, FitPulseError,
 )
 from ..storage import Database
+from .deep_analytics import build_deep_analysis
+from .goals import GoalService
 from .profile_weight import ProfileWeightService
 
 _READ_ERROR = '数据库读取失败，请检查存储位置后重试'
@@ -88,3 +91,22 @@ class AnalyticsService:
             meal_pct=meal_pct,
             weights=ProfileWeightService(self.db, self._today_fn).list_weight_series(start, end),
         )
+
+    def deep_analyze(self, start: date, end: date) -> dict[str, Any]:
+        bounds = _date_bounds(start, end)
+        today = self._today_fn()
+        analysis = self.analyze(start, end)
+        conn = self.db.connection
+        try:
+            workouts = conn.execute(
+                'SELECT day, kind, minutes, km, kcal FROM workouts ORDER BY day, id'
+            ).fetchall()
+            meals = conn.execute(
+                'SELECT slot, food, kcal FROM meals WHERE day BETWEEN ? AND ?', bounds
+            ).fetchall()
+            meal_days = conn.execute('SELECT COUNT(DISTINCT day) FROM meals').fetchone()[0]
+        except sqlite3.Error as exc:
+            raise FitPulseError(STORAGE_ERROR, _READ_ERROR) from exc
+        profile = ProfileWeightService(self.db, lambda: today).get_profile()
+        progress = GoalService(self.db, lambda: today).get_progress()
+        return build_deep_analysis(analysis, workouts, meals, meal_days, profile, progress, today)
