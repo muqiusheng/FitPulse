@@ -7,34 +7,38 @@
  */
 
 import { api, bmiCategory, escapeHtml, fmtKg, fmtNum } from "../api.js";
-import { openAccountModal, openConfirm, showToast } from "../components.js";
+import { openAccountModal, openConfirm, openExportModal, showToast } from "../components.js";
 import { icon } from "../icons.js";
 
 export async function renderProfilePage(root, app) {
-  const data = await api.getProfile();
+  const [data, expMeta] = await Promise.all([
+    api.getProfile(),
+    api.getExportMeta().catch(() => null),
+  ]);
   const { profile, has_weights: hasWeights, goals, progress } = data;
   const bmi = profile?.bmi ?? null;
   const bmiInfo = bmiCategory(bmi);
   const needInitWeight = !profile && !hasWeights;
+  const rec = expMeta?.record_counts || {};
 
   root.innerHTML = `
     <div class="page-enter" style="display:flex;flex-direction:column;gap:18px;">
       <header class="page-header">
         <div>
           <h1 class="page-title">档案与目标</h1>
-          <p class="page-subtitle">管理「${escapeHtml(app.activeAccount?.name || "当前账号")}」的个人基础指标、BMI 评估与阶段健身目标</p>
         </div>
         <div class="header-actions">
+          <button type="button" class="btn" id="btnProfileExport">${icon("download", 15)} 导出数据</button>
           <button type="button" class="btn" id="btnOpenAccounts">${icon("users", 15)} 切换 / 管理账号</button>
         </div>
       </header>
 
       <section class="card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">身体质量指数（BMI）</h2>
-            <p class="card-subtitle">按中国成人健康参考标准自动划分四区间，随最新体重动态更新</p>
-          </div>
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon">${icon("heartPulse", 15)}</span>
+            <span>身体质量指数（BMI）</span>
+          </h2>
           <span class="pill pill-${bmiInfo.tone}">${escapeHtml(bmiInfo.label)}</span>
         </div>
 
@@ -71,10 +75,10 @@ export async function renderProfilePage(root, app) {
       <section class="grid-2">
         <article class="card">
           <div class="card-head">
-            <div>
-              <h2 class="card-title">个人基础档案</h2>
-              <p class="card-subtitle">${needInitWeight ? "首次建档需同步填一项今日体重作为初始基准" : "随时更新年龄、身高与个人健身宣言"}</p>
-            </div>
+            <h2 class="card-title card-title-row">
+              <span class="card-title-icon info">${icon("user", 15)}</span>
+              <span>个人基础档案</span>
+            </h2>
           </div>
 
           <form id="profileForm" style="display:flex;flex-direction:column;gap:14px;" novalidate>
@@ -124,10 +128,10 @@ export async function renderProfilePage(root, app) {
 
         <article class="card">
           <div class="card-head">
-            <div>
-              <h2 class="card-title">健身目标设置</h2>
-              <p class="card-subtitle">开启需要的目标项，首页与统计页会自动跟踪达成率</p>
-            </div>
+            <h2 class="card-title card-title-row">
+              <span class="card-title-icon warn">${icon("target", 15)}</span>
+              <span>健身目标设置</span>
+            </h2>
           </div>
 
           <form id="goalsForm" style="display:flex;flex-direction:column;gap:12px;" novalidate>
@@ -194,10 +198,37 @@ export async function renderProfilePage(root, app) {
           </form>
         </article>
       </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon">${icon("download", 15)}</span>
+            <span>数据存储与多格式导出</span>
+          </h2>
+          <button type="button" class="btn btn-sm btn-primary" id="btnOpenExportCenter">${icon("download", 14)} 打开导出中心</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div class="chip-row">
+            <button type="button" class="quick-chip" data-quick-exp="xlsx">${icon("fileSpreadsheet", 13)} Excel (.xlsx)</button>
+            <button type="button" class="quick-chip" data-quick-exp="csv">${icon("table", 13)} CSV (.csv/.zip)</button>
+            <button type="button" class="quick-chip" data-quick-exp="json">${icon("fileCode", 13)} JSON (.json)</button>
+            <button type="button" class="quick-chip" data-quick-exp="txt">${icon("fileText", 13)} 文本报告 (.txt)</button>
+            <button type="button" class="quick-chip" data-quick-exp="sqlite">${icon("database", 13)} SQLite (.db)</button>
+          </div>
+          <span class="subtle num" style="font-size:12px;">
+            当前账号：运动 ${fmtNum(rec.workouts || 0)} 条 · 饮食 ${fmtNum(rec.meals || 0)} 条 · 体重 ${fmtNum(rec.weights || 0)} 条
+          </span>
+        </div>
+      </section>
     </div>
   `;
 
   root.querySelector("#btnOpenAccounts").addEventListener("click", () => openAccountModal(app));
+  root.querySelector("#btnProfileExport").addEventListener("click", () => openExportModal(app));
+  root.querySelector("#btnOpenExportCenter").addEventListener("click", () => openExportModal(app));
+  root.querySelectorAll("[data-quick-exp]").forEach((btn) => {
+    btn.addEventListener("click", () => openExportModal(app, { format: btn.dataset.quickExp }));
+  });
 
   // 目标开关联动
   const bindToggle = (chkId, boxId) => {

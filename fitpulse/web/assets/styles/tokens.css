@@ -96,9 +96,11 @@
   --chart-slot-3: #8C6D46;
   --chart-slot-4: #B8A992;
 
-  --toast-bg: #18181B;
-  --toast-fg: #FAFAF9;
-  --toast-accent: #5EEAD4;
+  --toast-bg: rgba(255, 255, 255, 0.98);
+  --toast-fg: #18181B;
+  --toast-border: rgba(24, 24, 27, 0.10);
+  --toast-shadow: 0 12px 34px rgba(24, 24, 27, 0.11), 0 2px 8px rgba(24, 24, 27, 0.05);
+  --toast-accent: #1F6F5B;
 }
 
 /* ===== 方案 C：静谧深空暗黑（Obsidian） ===== */
@@ -156,7 +158,9 @@
   --chart-slot-3: #FBBF24;
   --chart-slot-4: #9CA3AF;
 
-  --toast-bg: #232732;
+  --toast-bg: rgba(28, 32, 40, 0.98);
   --toast-fg: #F4F5F7;
+  --toast-border: rgba(255, 255, 255, 0.13);
+  --toast-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --toast-accent: #34D399;
 }

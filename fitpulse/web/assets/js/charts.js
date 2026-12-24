@@ -1,9 +1,8 @@
 /**
  * FitPulse 定制交互式 SVG 矢量图表库
- * 特点：
- * - 100% 跟随 CSS 主题变量（暖石白昼 / 深空暗黑瞬间联动）
- * - 抗锯齿平滑贝塞尔曲线 + 磁吸十字准线 + 动态跟随悬浮卡片
- * - 零外部图表库依赖，加载极快，清晰区分 0 kcal 与未记录
+ * - 100% 跟随双主题 CSS 变量（暖石白昼 / 深空暗黑瞬间联动）
+ * - 涵盖：体重趋势+7日均线、活跃矩阵、运动类型分布、跑步配速、每日摄入、
+ *   四餐环形图、每日能量平衡对比、星期训练分布、五维健康综合雷达、健康得分环
  */
 
 import { KIND_LABELS, SLOT_LABELS, escapeHtml, fmtNum, fmtPace, shortDay } from "./api.js";
@@ -41,11 +40,12 @@ function buildSmoothPath(pts) {
 }
 
 /**
- * 1. 体重平滑趋势折线图（含目标虚线 + 渐变面积 + 磁吸十字准线）
+ * 1. 体重平滑趋势折线图（含目标虚线 + 可选 7 日移动平均平滑线 + 磁吸十字准线）
  */
 export function renderWeightChart(container, series, options = {}) {
   const {
     targetKg = null,
+    ma7Series = null,
     height = 200,
     emptyTitle = "暂无体重趋势数据",
     emptyDesc = "记录至少 1 次体重后，这里会自动绘制平滑变化曲线。",
@@ -56,17 +56,22 @@ export function renderWeightChart(container, series, options = {}) {
     return;
   }
 
+  const ma7Map = new Map((ma7Series || []).map((item) => [item.day, Number(item.ma7)]));
+
   const W = Math.max(360, container.clientWidth || 520);
   const H = height;
   const padL = 44;
   const padR = 16;
-  const padT = 20;
+  const padT = 22;
   const padB = 28;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
   const values = series.map((d) => Number(d.kg));
   if (targetKg !== null && targetKg !== undefined) values.push(Number(targetKg));
+  ma7Map.forEach((v) => {
+    if (Number.isFinite(v)) values.push(v);
+  });
   const rawMin = Math.min(...values);
   const rawMax = Math.max(...values);
   const span = Math.max(1.2, rawMax - rawMin);
@@ -77,6 +82,7 @@ export function renderWeightChart(container, series, options = {}) {
   const pts = series.map((item, i) => ({
     ...item,
     kg: Number(item.kg),
+    ma7: ma7Map.has(item.day) ? ma7Map.get(item.day) : null,
     x:
       series.length === 1
         ? padL + plotW / 2
@@ -84,38 +90,44 @@ export function renderWeightChart(container, series, options = {}) {
     y: yOf(Number(item.kg)),
   }));
 
+  const ma7Pts = pts
+    .filter((p) => p.ma7 !== null)
+    .map((p) => ({ x: p.x, y: yOf(p.ma7) }));
+
   const gradId = uid("wgrad");
   const pathD = buildSmoothPath(pts);
+  const ma7PathD = ma7Pts.length > 1 ? buildSmoothPath(ma7Pts) : "";
   const areaD =
     pts.length > 1
       ? `${pathD} L ${pts[pts.length - 1].x.toFixed(2)} ${(H - padB).toFixed(2)} L ${pts[0].x.toFixed(2)} ${(H - padB).toFixed(2)} Z`
       : "";
 
-  // Y 轴 3 条柔和水平参考线
-  const yTicks = [0, 0.5, 1].map((r) => {
-    const val = maxV - r * (maxV - minV);
-    const y = padT + r * plotH;
-    return `
-      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
-        stroke="var(--chart-grid)" stroke-width="1" />
-      <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
-        fill="var(--chart-axis)" font-size="11" class="num">${val.toFixed(1)}</text>
-    `;
-  }).join("");
+  const yTicks = [0, 0.5, 1]
+    .map((r) => {
+      const val = maxV - r * (maxV - minV);
+      const y = padT + r * plotH;
+      return `
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
+          stroke="var(--chart-grid)" stroke-width="1" />
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+          fill="var(--chart-axis)" font-size="11" class="num">${val.toFixed(1)}</text>
+      `;
+    })
+    .join("");
 
-  // X 轴首尾与中点标签
   const labelIndices =
     pts.length <= 5
       ? pts.map((_, i) => i)
       : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
-  const xLabels = labelIndices.map((idx) => {
-    const p = pts[idx];
-    const anchor = idx === 0 ? "start" : idx === pts.length - 1 ? "end" : "middle";
-    return `<text x="${p.x.toFixed(1)}" y="${H - 7}" text-anchor="${anchor}"
-      fill="var(--chart-axis)" font-size="11" class="num">${shortDay(p.day)}</text>`;
-  }).join("");
+  const xLabels = labelIndices
+    .map((idx) => {
+      const p = pts[idx];
+      const anchor = idx === 0 ? "start" : idx === pts.length - 1 ? "end" : "middle";
+      return `<text x="${p.x.toFixed(1)}" y="${H - 7}" text-anchor="${anchor}"
+        fill="var(--chart-axis)" font-size="11" class="num">${shortDay(p.day)}</text>`;
+    })
+    .join("");
 
-  // 目标参考线
   let targetLine = "";
   if (targetKg !== null && targetKg !== undefined) {
     const ty = yOf(Number(targetKg));
@@ -145,6 +157,7 @@ export function renderWeightChart(container, series, options = {}) {
         ${targetLine}
         ${areaD ? `<path d="${areaD}" fill="url(#${gradId})" />` : ""}
         ${pts.length > 1 ? `<path d="${pathD}" fill="none" stroke="var(--chart-line)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+        ${ma7PathD ? `<path d="${ma7PathD}" fill="none" stroke="var(--chart-pace)" stroke-width="1.65" stroke-dasharray="5 3" opacity="0.85" stroke-linecap="round" />` : ""}
         ${singleDot}
         ${xLabels}
         <g class="hover-layer" style="display:none;">
@@ -187,15 +200,18 @@ export function renderWeightChart(container, series, options = {}) {
     hoverDot.setAttribute("cx", best.x.toFixed(1));
     hoverDot.setAttribute("cy", best.y.toFixed(1));
 
-    let deltaText = "";
+    const lines = [`<div>${best.day} · <strong>${best.kg.toFixed(1)} kg</strong></div>`];
+    if (best.ma7 !== null) {
+      lines.push(`<div class="chart-tooltip-sub">7日均线 ${best.ma7.toFixed(2)} kg</div>`);
+    }
     if (targetKg !== null && targetKg !== undefined) {
       const diff = best.kg - Number(targetKg);
-      deltaText = `<div class="chart-tooltip-sub">距目标 ${diff > 0 ? "+" : ""}${diff.toFixed(1)} kg</div>`;
+      lines.push(`<div class="chart-tooltip-sub">距目标 ${diff > 0 ? "+" : ""}${diff.toFixed(1)} kg</div>`);
     }
-    tip.innerHTML = `<div>${best.day} · <strong>${best.kg.toFixed(1)} kg</strong></div>${deltaText}`;
+    tip.innerHTML = lines.join("");
     const pctX = Math.max(14, Math.min(86, (best.x / W) * 100));
     tip.style.left = `${pctX}%`;
-    tip.style.top = `${Math.max(36, best.y)}px`;
+    tip.style.top = `${Math.max(40, best.y)}px`;
     tip.classList.add("visible");
   }
 
@@ -207,7 +223,7 @@ export function renderWeightChart(container, series, options = {}) {
 }
 
 /**
- * 2. 活跃天数打卡矩阵（Oura / GitHub 风微热力格）
+ * 2. 活跃天数打卡矩阵
  */
 export function renderActiveMatrix(container, { start, end, activeDays }) {
   const activeSet = new Set(activeDays || []);
@@ -237,7 +253,7 @@ export function renderActiveMatrix(container, { start, end, activeDays }) {
     <div style="display:flex;flex-direction:column;gap:12px;">
       <div class="active-matrix">${cells}</div>
       <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-3);">
-        <span>${start} 至 ${end}</span>
+        <span class="num">${start} 至 ${end}</span>
         <span style="display:inline-flex;align-items:center;gap:10px;">
           <span style="display:inline-flex;align-items:center;gap:5px;">
             <span style="width:10px;height:10px;border-radius:3px;background:var(--bg-subtle);border:1px solid var(--border);display:inline-block;"></span>休息
@@ -292,10 +308,10 @@ export function renderKindBars(container, minutesByKind) {
 }
 
 /**
- * 4. 跑步配速变化趋势图（含优雅空状态）
+ * 4. 跑步配速变化趋势图
  */
 export function renderPaceChart(container, paceByDay, options = {}) {
-  const { height = 190 } = options;
+  const { height = 196 } = options;
   if (!paceByDay || paceByDay.length === 0) {
     renderEmptyChart(
       container,
@@ -339,25 +355,29 @@ export function renderPaceChart(container, paceByDay, options = {}) {
       ? `${pathD} L ${pts[pts.length - 1].x.toFixed(2)} ${(H - padB).toFixed(2)} L ${pts[0].x.toFixed(2)} ${(H - padB).toFixed(2)} Z`
       : "";
 
-  const yTicks = [0, 0.5, 1].map((r) => {
-    const val = maxV - r * (maxV - minV);
-    const y = padT + r * plotH;
-    return `
-      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
-        stroke="var(--chart-grid)" stroke-width="1" />
-      <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
-        fill="var(--chart-axis)" font-size="11" class="num">${val.toFixed(1)}'</text>
-    `;
-  }).join("");
+  const yTicks = [0, 0.5, 1]
+    .map((r) => {
+      const val = maxV - r * (maxV - minV);
+      const y = padT + r * plotH;
+      return `
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
+          stroke="var(--chart-grid)" stroke-width="1" />
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+          fill="var(--chart-axis)" font-size="11" class="num">${val.toFixed(1)}'</text>
+      `;
+    })
+    .join("");
 
   const labelIndices =
     pts.length <= 5 ? pts.map((_, i) => i) : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
-  const xLabels = labelIndices.map((idx) => {
-    const p = pts[idx];
-    const anchor = idx === 0 ? "start" : idx === pts.length - 1 ? "end" : "middle";
-    return `<text x="${p.x.toFixed(1)}" y="${H - 7}" text-anchor="${anchor}"
-      fill="var(--chart-axis)" font-size="11" class="num">${shortDay(p.day)}</text>`;
-  }).join("");
+  const xLabels = labelIndices
+    .map((idx) => {
+      const p = pts[idx];
+      const anchor = idx === 0 ? "start" : idx === pts.length - 1 ? "end" : "middle";
+      return `<text x="${p.x.toFixed(1)}" y="${H - 7}" text-anchor="${anchor}"
+        fill="var(--chart-axis)" font-size="11" class="num">${shortDay(p.day)}</text>`;
+    })
+    .join("");
 
   container.innerHTML = `
     <div class="chart-stage" style="height:${H}px;">
@@ -420,10 +440,10 @@ export function renderPaceChart(container, paceByDay, options = {}) {
 }
 
 /**
- * 5. 每日饮食摄入柱状图（精确区分 0 kcal 与未记录 null，叠加目标虚线）
+ * 5. 每日饮食摄入柱状图（精确区分 0 kcal 与未记录 null）
  */
 export function renderIntakeBars(container, intakeByDay, dailyKcalGoal = null, options = {}) {
-  const { height = 200 } = options;
+  const { height = 196 } = options;
   const recorded = (intakeByDay || []).filter((d) => d.kcal !== null && d.kcal !== undefined);
   if (!recorded.length) {
     renderEmptyChart(container, "此时间段暂无饮食热量记录", "记录每日三餐或加餐后，这里会对比每天的实际摄入与目标线。");
@@ -445,18 +465,20 @@ export function renderIntakeBars(container, intakeByDay, dailyKcalGoal = null, o
 
   const n = intakeByDay.length;
   const slotW = plotW / n;
-  const barW = Math.max(4, Math.min(24, slotW * 0.64));
+  const barW = Math.max(3.5, Math.min(24, slotW * 0.64));
 
-  const yTicks = [0, 0.5, 1].map((r) => {
-    const val = Math.round(maxV * (1 - r));
-    const y = padT + r * plotH;
-    return `
-      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
-        stroke="var(--chart-grid)" stroke-width="1" />
-      <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
-        fill="var(--chart-axis)" font-size="11" class="num">${val}</text>
-    `;
-  }).join("");
+  const yTicks = [0, 0.5, 1]
+    .map((r) => {
+      const val = Math.round(maxV * (1 - r));
+      const y = padT + r * plotH;
+      return `
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
+          stroke="var(--chart-grid)" stroke-width="1" />
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+          fill="var(--chart-axis)" font-size="11" class="num">${val}</text>
+      `;
+    })
+    .join("");
 
   let goalLine = "";
   if (dailyKcalGoal) {
@@ -474,11 +496,9 @@ export function renderIntakeBars(container, intakeByDay, dailyKcalGoal = null, o
       const cx = padL + (i + 0.5) * slotW;
       const x = cx - barW / 2;
       if (item.kcal === null || item.kcal === undefined) {
-        // 未记录日：极浅短刻度点，绝不误画为 0 柱
-        return `<circle cx="${cx.toFixed(1)}" cy="${(H - padB - 2).toFixed(1)}" r="1.6" fill="var(--chart-bar-muted)" opacity="0.7" />`;
+        return `<circle cx="${cx.toFixed(1)}" cy="${(H - padB - 2).toFixed(1)}" r="1.5" fill="var(--chart-bar-muted)" opacity="0.7" />`;
       }
       if (item.kcal === 0) {
-        // 真实 0 kcal 记录日（如仅饮水/黑咖啡）：画一条清晰底色高亮基线
         return `<rect x="${x.toFixed(1)}" y="${(H - padB - 4).toFixed(1)}" width="${barW.toFixed(1)}" height="4" rx="2" fill="var(--info)" />`;
       }
       const y = yOf(item.kcal);
@@ -535,7 +555,7 @@ export function renderIntakeBars(container, intakeByDay, dailyKcalGoal = null, o
       line2 = "当日无饮食日志";
     } else if (item.kcal === 0) {
       line1 = `${item.day} · <strong>0 kcal</strong>`;
-      line2 = "已记录（零热量饮品/轻断食）";
+      line2 = "零热量饮品 / 轻断食";
     } else {
       line1 = `${item.day} · <strong>${fmtNum(item.kcal)} kcal</strong>`;
       if (dailyKcalGoal) {
@@ -556,7 +576,7 @@ export function renderIntakeBars(container, intakeByDay, dailyKcalGoal = null, o
 }
 
 /**
- * 6. 四餐热量占比环形图（悬停扇区与图例双向联动）
+ * 6. 四餐热量占比环形图
  */
 export function renderMealDonut(container, mealPct) {
   const keys = ["breakfast", "lunch", "dinner", "snack"];
@@ -654,4 +674,316 @@ export function renderMealDonut(container, mealPct) {
     l.addEventListener("mouseenter", () => highlight(Number(l.dataset.idx)));
     l.addEventListener("mouseleave", () => highlight(-1));
   });
+}
+
+/**
+ * 7. 每日能量平衡对比图（饮食摄入 vs 运动消耗 + 净能量悬浮详情）
+ */
+export function renderEnergyBalanceChart(container, energyByDay, options = {}) {
+  const { height = 196 } = options;
+  const hasAny = (energyByDay || []).some(
+    (d) => (d.intake_kcal !== null && d.intake_kcal > 0) || d.burn_kcal > 0
+  );
+  if (!energyByDay || !energyByDay.length || !hasAny) {
+    renderEmptyChart(container, "暂无能量平衡数据", "记录饮食与运动后，这里会直观对比每日摄入与运动消耗。");
+    return;
+  }
+
+  const W = Math.max(360, container.clientWidth || 500);
+  const H = height;
+  const padL = 46;
+  const padR = 14;
+  const padT = 20;
+  const padB = 28;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const maxV =
+    Math.ceil(
+      (Math.max(
+        ...energyByDay.map((d) => Math.max(d.intake_kcal || 0, d.burn_kcal || 0)),
+        500
+      ) *
+        1.14) /
+        100
+    ) * 100;
+  const yOf = (val) => padT + (1 - val / maxV) * plotH;
+
+  const n = energyByDay.length;
+  const slotW = plotW / n;
+  const pairW = Math.max(5, Math.min(26, slotW * 0.72));
+  const barW = Math.max(2.2, pairW * 0.46);
+  const gap = Math.max(1, pairW - barW * 2);
+
+  const yTicks = [0, 0.5, 1]
+    .map((r) => {
+      const val = Math.round(maxV * (1 - r));
+      const y = padT + r * plotH;
+      return `
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
+          stroke="var(--chart-grid)" stroke-width="1" />
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+          fill="var(--chart-axis)" font-size="11" class="num">${val}</text>
+      `;
+    })
+    .join("");
+
+  const bars = energyByDay
+    .map((d, i) => {
+      const cx = padL + (i + 0.5) * slotW;
+      const x1 = cx - pairW / 2;
+      const x2 = x1 + barW + gap;
+      let seg = "";
+      if (d.intake_kcal !== null && d.intake_kcal > 0) {
+        const y = yOf(d.intake_kcal);
+        const h = Math.max(2.5, H - padB - y);
+        seg += `<rect x="${x1.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2.5" fill="var(--chart-bar)" opacity="0.88" />`;
+      }
+      if (d.burn_kcal > 0) {
+        const y = yOf(d.burn_kcal);
+        const h = Math.max(2.5, H - padB - y);
+        seg += `<rect x="${x2.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2.5" fill="var(--chart-pace)" opacity="0.92" />`;
+      }
+      return seg;
+    })
+    .join("");
+
+  const labelIndices = n <= 7 ? energyByDay.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1];
+  const xLabels = labelIndices
+    .map((idx) => {
+      const cx = padL + (idx + 0.5) * slotW;
+      return `<text x="${cx.toFixed(1)}" y="${H - 7}" text-anchor="middle"
+        fill="var(--chart-axis)" font-size="11" class="num">${shortDay(energyByDay[idx].day)}</text>`;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="chart-stage" style="height:${H}px;">
+        <svg class="chart-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+          ${yTicks}
+          ${bars}
+          ${xLabels}
+          <rect class="hover-band" y="${padT}" height="${plotH}" fill="var(--bg-hover)" style="display:none;pointer-events:none;" rx="4" />
+          <rect class="hit-area" x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />
+        </svg>
+        <div class="chart-tooltip num"></div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:14px;font-size:11.5px;color:var(--text-3);">
+        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2.5px;background:var(--chart-bar);display:inline-block;"></span>饮食摄入</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2.5px;background:var(--chart-pace);display:inline-block;"></span>运动消耗</span>
+      </div>
+    </div>
+  `;
+
+  const stage = container.querySelector(".chart-stage");
+  const svg = stage.querySelector("svg");
+  const hit = stage.querySelector(".hit-area");
+  const band = stage.querySelector(".hover-band");
+  const tip = stage.querySelector(".chart-tooltip");
+
+  hit.addEventListener("mousemove", (e) => {
+    const rect = svg.getBoundingClientRect();
+    const relX = ((e.clientX - rect.left) / rect.width) * W;
+    const idx = Math.max(0, Math.min(n - 1, Math.floor((relX - padL) / slotW)));
+    const item = energyByDay[idx];
+    const cx = padL + (idx + 0.5) * slotW;
+    band.style.display = "block";
+    band.setAttribute("x", (padL + idx * slotW).toFixed(1));
+    band.setAttribute("width", slotW.toFixed(1));
+
+    const intakeTxt = item.intake_kcal === null ? "未记录" : `${fmtNum(item.intake_kcal)} kcal`;
+    const netTxt = item.net_kcal === null ? "—" : `${fmtNum(item.net_kcal)} kcal`;
+    tip.innerHTML = `
+      <div><strong>${item.day}</strong></div>
+      <div class="chart-tooltip-sub">摄入 ${intakeTxt} · 消耗 ${fmtNum(item.burn_kcal)} kcal</div>
+      <div class="chart-tooltip-sub">能量净值 ${netTxt}${item.workout_minutes ? ` · 运动 ${item.workout_minutes} 分钟` : ""}</div>
+    `;
+    tip.style.left = `${Math.max(18, Math.min(82, (cx / W) * 100))}%`;
+    const topY = Math.min(
+      item.intake_kcal ? yOf(item.intake_kcal) : H - padB,
+      item.burn_kcal ? yOf(item.burn_kcal) : H - padB
+    );
+    tip.style.top = `${Math.max(46, topY)}px`;
+    tip.classList.add("visible");
+  });
+
+  hit.addEventListener("mouseleave", () => {
+    band.style.display = "none";
+    tip.classList.remove("visible");
+  });
+}
+
+/**
+ * 8. 星期训练规律分布柱状图（周一至周日）
+ */
+export function renderWeekdayChart(container, weekdayDist, options = {}) {
+  const { height = 196 } = options;
+  const days = weekdayDist?.days || [];
+  const totalSessions = days.reduce((acc, d) => acc + (d.sessions || 0), 0);
+  if (!days.length || totalSessions <= 0) {
+    renderEmptyChart(container, "暂无星期训练分布", "记录几次训练后，这里会分析你在一周内各天的运动偏好。");
+    return;
+  }
+
+  const W = Math.max(340, container.clientWidth || 460);
+  const H = height;
+  const padL = 38;
+  const padR = 14;
+  const padT = 22;
+  const padB = 28;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const maxMin = Math.max(...days.map((d) => d.minutes), 30);
+  const maxV = Math.ceil((maxMin * 1.18) / 10) * 10;
+  const yOf = (val) => padT + (1 - val / maxV) * plotH;
+  const slotW = plotW / 7;
+  const barW = Math.min(32, slotW * 0.56);
+
+  const yTicks = [0, 0.5, 1]
+    .map((r) => {
+      const val = Math.round(maxV * (1 - r));
+      const y = padT + r * plotH;
+      return `
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
+          stroke="var(--chart-grid)" stroke-width="1" />
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+          fill="var(--chart-axis)" font-size="11" class="num">${val}</text>
+      `;
+    })
+    .join("");
+
+  const bars = days
+    .map((d, i) => {
+      const cx = padL + (i + 0.5) * slotW;
+      const x = cx - barW / 2;
+      const isPeak = d.label === weekdayDist.peak_weekday;
+      const h = d.minutes > 0 ? Math.max(5, H - padB - yOf(d.minutes)) : 4;
+      const y = d.minutes > 0 ? H - padB - h : H - padB - 4;
+      const fill = d.minutes === 0 ? "var(--chart-bar-muted)" : isPeak ? "var(--accent)" : "var(--chart-pace)";
+      const labelTop =
+        d.sessions > 0
+          ? `<text x="${cx.toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" fill="${isPeak ? "var(--accent)" : "var(--text-3)"}" font-size="10.5" font-weight="600" class="num">${d.sessions}次</text>`
+          : "";
+      return `
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}"
+          rx="5" fill="${fill}" opacity="${d.minutes > 0 ? (isPeak ? "0.96" : "0.78") : "0.45"}" />
+        ${labelTop}
+        <text x="${cx.toFixed(1)}" y="${H - 7}" text-anchor="middle"
+          fill="${isPeak ? "var(--text-1)" : "var(--chart-axis)"}" font-weight="${isPeak ? "600" : "400"}" font-size="11.5">${d.label}</text>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <div class="chart-stage" style="height:${H}px;">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+        ${yTicks}
+        ${bars}
+        <rect class="hover-band" y="${padT}" height="${plotH}" fill="var(--bg-hover)" style="display:none;pointer-events:none;" rx="6" />
+        <rect class="hit-area" x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />
+      </svg>
+      <div class="chart-tooltip num"></div>
+    </div>
+  `;
+
+  const stage = container.querySelector(".chart-stage");
+  const svg = stage.querySelector("svg");
+  const hit = stage.querySelector(".hit-area");
+  const band = stage.querySelector(".hover-band");
+  const tip = stage.querySelector(".chart-tooltip");
+
+  hit.addEventListener("mousemove", (e) => {
+    const rect = svg.getBoundingClientRect();
+    const relX = ((e.clientX - rect.left) / rect.width) * W;
+    const idx = Math.max(0, Math.min(6, Math.floor((relX - padL) / slotW)));
+    const d = days[idx];
+    const cx = padL + (idx + 0.5) * slotW;
+    band.style.display = "block";
+    band.setAttribute("x", (padL + idx * slotW + 2).toFixed(1));
+    band.setAttribute("width", Math.max(8, slotW - 4).toFixed(1));
+
+    tip.innerHTML = `
+      <div><strong>${d.label}</strong> · ${d.sessions} 次训练</div>
+      <div class="chart-tooltip-sub">累计 ${fmtNum(d.minutes)} 分钟 · 消耗 ${fmtNum(d.kcal)} kcal</div>
+    `;
+    tip.style.left = `${Math.max(16, Math.min(84, (cx / W) * 100))}%`;
+    tip.style.top = `${Math.max(42, d.minutes ? yOf(d.minutes) : H - padB - 16)}px`;
+    tip.classList.add("visible");
+  });
+
+  hit.addEventListener("mouseleave", () => {
+    band.style.display = "none";
+    tip.classList.remove("visible");
+  });
+}
+
+/**
+ * 9. 五维健康综合评分交互式 SVG 雷达图
+ */
+export function renderHealthRadar(container, dimensions, totalScore, grade) {
+  const dims = dimensions || [];
+  if (dims.length !== 5) {
+    renderEmptyChart(container, "暂无健康评估", "录入基础档案与记录后自动生成五维评估。");
+    return;
+  }
+
+  const size = 180;
+  const cx = size / 2;
+  const cy = size / 2 + 4;
+  const maxR = 60;
+  const angles = dims.map((_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / 5);
+
+  const ptAt = (r, idx) => ({
+    x: cx + r * Math.cos(angles[idx]),
+    y: cy + r * Math.sin(angles[idx]),
+  });
+
+  const rings = [0.25, 0.5, 0.75, 1]
+    .map((ratio) => {
+      const pts = dims.map((_, i) => ptAt(maxR * ratio, i));
+      return `<polygon points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}" fill="none" stroke="var(--chart-grid)" stroke-width="1" />`;
+    })
+    .join("");
+
+  const spokes = dims
+    .map((_, i) => {
+      const end = ptAt(maxR, i);
+      return `<line x1="${cx}" y1="${cy}" x2="${end.x.toFixed(1)}" y2="${end.y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" />`;
+    })
+    .join("");
+
+  const dataPts = dims.map((d, i) => ptAt((Math.max(6, Number(d.score || 0)) / 100) * maxR, i));
+  const poly = dataPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
+  const labels = dims
+    .map((d, i) => {
+      const lp = ptAt(maxR + 18, i);
+      return `<text x="${lp.x.toFixed(1)}" y="${(lp.y + 3.5).toFixed(1)}" text-anchor="middle" fill="var(--text-2)" font-size="10.5" font-weight="500">${escapeHtml(d.label)}</text>`;
+    })
+    .join("");
+
+  const dots = dataPts
+    .map(
+      (p, i) =>
+        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="var(--accent)" stroke="var(--bg-surface)" stroke-width="1.5">
+          <title>${escapeHtml(dims[i].label)}：${dims[i].score} 分（${escapeHtml(dims[i].detail)}）</title>
+        </circle>`
+    )
+    .join("");
+
+  container.innerHTML = `
+    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+      <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="overflow:visible;">
+        ${rings}
+        ${spokes}
+        <polygon points="${poly}" fill="var(--accent-soft-2)" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" />
+        ${dots}
+        ${labels}
+        <text x="${cx}" y="${cy + 3}" text-anchor="middle" fill="var(--text-1)" font-size="18" font-weight="750" class="num">${totalScore}</text>
+        <text x="${cx}" y="${cy + 16}" text-anchor="middle" fill="var(--accent)" font-size="10" font-weight="600">${escapeHtml(grade || "")}</text>
+      </svg>
+    </div>
+  `;
 }

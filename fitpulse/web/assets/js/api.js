@@ -82,6 +82,11 @@ export const api = {
   deleteMeal: (id) => request("DELETE", `/api/meals/${id}`),
 
   getAnalytics: (params) => request("GET", `/api/analytics${buildQuery(params)}`),
+
+  getExportMeta: () => request("GET", "/api/export/meta"),
+  saveExport: (payload) => request("POST", "/api/export/save", payload),
+  revealExport: (filename) => request("POST", "/api/export/reveal", { filename }),
+  buildExportUrl: (params) => `/api/export${buildQuery(params)}`,
 };
 
 // ---------------------------------------------------------------------------

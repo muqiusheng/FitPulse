@@ -12,15 +12,26 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, Qt, QUrl
+from PySide6.QtCore import QByteArray, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
+from PySide6.QtWebEngineCore import (
+    QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
+)
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtWidgets import QFileDialog, QMainWindow
 
 from fitpulse.accounts import AccountManager
 from fitpulse.web.server import FitPulseWebServer
+
+_DOWNLOAD_FILTERS = {
+    ".xlsx": "Excel 工作簿 (*.xlsx)",
+    ".csv": "CSV 表格 (*.csv)",
+    ".zip": "ZIP 压缩包 (*.zip)",
+    ".json": "JSON 数据 (*.json)",
+    ".txt": "文本报告 (*.txt)",
+    ".db": "SQLite 数据库 (*.db)",
+}
 
 _APP_ICON_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
@@ -33,6 +44,10 @@ _APP_ICON_SVG = """
 
 
 def _build_app_icon() -> QIcon:
+    icon_path = Path(__file__).with_name("assets") / "fitpulse.ico"
+    if icon_path.is_file():
+        return QIcon(str(icon_path))
+
     renderer = QSvgRenderer(QByteArray(_APP_ICON_SVG.encode("utf-8")))
     pixmap = QPixmap(64, 64)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -74,6 +89,7 @@ class WebMainWindow(QMainWindow):
         self._profile.setPersistentStoragePath(str(profile_dir))
         self._profile.setCachePath(str(profile_dir / "cache"))
         self._profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.NoCache)
+        self._profile.downloadRequested.connect(self._handle_download)
 
         self._page = QWebEnginePage(self._profile, self)
         self._page.setBackgroundColor(QColor("#F6F5F0"))
@@ -88,6 +104,23 @@ class WebMainWindow(QMainWindow):
 
         self.setCentralWidget(self._view)
         self._view.load(QUrl(self._url))
+
+    def _handle_download(self, download: QWebEngineDownloadRequest) -> None:
+        directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        default_dir = Path(directory) if directory and Path(directory).is_dir() else (
+            self._accounts.data_dir / "exports"
+        )
+        suggested = default_dir / download.downloadFileName()
+        file_filter = _DOWNLOAD_FILTERS.get(suggested.suffix.lower(), "所有文件 (*)")
+        filename, _ = QFileDialog.getSaveFileName(self, "保存导出文件", str(suggested), file_filter)
+        if not filename:
+            download.cancel()
+            return
+
+        destination = Path(filename)
+        download.setDownloadDirectory(str(destination.parent))
+        download.setDownloadFileName(destination.name)
+        download.accept()
 
     @property
     def server_url(self) -> str:
