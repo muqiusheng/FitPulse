@@ -7,7 +7,7 @@ from ..models import (
     INVALID_INPUT, KIND_LABELS, SLOT_LABELS, STORAGE_ERROR, Analysis, FitPulseError,
 )
 from ..storage import Database
-from .deep_analytics import build_deep_analysis
+from .deep_analytics import build_deep_analysis, build_honors
 from .goals import GoalService
 from .profile_weight import ProfileWeightService
 
@@ -92,21 +92,37 @@ class AnalyticsService:
             weights=ProfileWeightService(self.db, self._today_fn).list_weight_series(start, end),
         )
 
-    def deep_analyze(self, start: date, end: date) -> dict[str, Any]:
-        bounds = _date_bounds(start, end)
-        today = self._today_fn()
-        analysis = self.analyze(start, end)
+    def _honors_history(self) -> tuple[list[sqlite3.Row], int]:
         conn = self.db.connection
         try:
             workouts = conn.execute(
                 'SELECT day, kind, minutes, km, kcal FROM workouts ORDER BY day, id'
             ).fetchall()
-            meals = conn.execute(
+            meal_days = conn.execute('SELECT COUNT(DISTINCT day) FROM meals').fetchone()[0]
+        except sqlite3.Error as exc:
+            raise FitPulseError(STORAGE_ERROR, _READ_ERROR) from exc
+        return workouts, meal_days
+
+    def get_honors(self) -> dict[str, Any]:
+        today = self._today_fn()
+        workouts, meal_days = self._honors_history()
+        progress = GoalService(self.db, lambda: today).get_progress()
+        return build_honors(workouts, meal_days, progress.weight_pct, today)
+
+    def deep_analyze(self, start: date, end: date) -> dict[str, Any]:
+        bounds = _date_bounds(start, end)
+        today = self._today_fn()
+        analysis = self.analyze(start, end)
+        workouts, meal_days = self._honors_history()
+        try:
+            meals = self.db.connection.execute(
                 'SELECT slot, food, kcal FROM meals WHERE day BETWEEN ? AND ?', bounds
             ).fetchall()
-            meal_days = conn.execute('SELECT COUNT(DISTINCT day) FROM meals').fetchone()[0]
         except sqlite3.Error as exc:
             raise FitPulseError(STORAGE_ERROR, _READ_ERROR) from exc
         profile = ProfileWeightService(self.db, lambda: today).get_profile()
         progress = GoalService(self.db, lambda: today).get_progress()
         return build_deep_analysis(analysis, workouts, meals, meal_days, profile, progress, today)
+
+    def get_health_summary(self, start: date, end: date) -> dict[str, Any]:
+        return self.deep_analyze(start, end)['health_summary']

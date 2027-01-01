@@ -920,70 +920,611 @@ export function renderWeekdayChart(container, weekdayDist, options = {}) {
 }
 
 /**
- * 9. 五维健康综合评分交互式 SVG 雷达图
+ * 9. 多维健康精密刻度同心活力环（支持 4 圈核心版与 5 圈版，双向悬停高亮）
  */
+export const VITALITY_RING_STYLES_BY_KEY = {
+  activity: { key: "activity", from: "#FF512F", to: "#FF8A3D", solid: "#FF6B35", icon: "flame" },
+  nutrition: { key: "nutrition", from: "#1C9CFF", to: "#38DEF7", solid: "#24B8FA", icon: "utensils" },
+  balance: { key: "balance", from: "#1AD97E", to: "#8CEB34", solid: "#22D46A", icon: "zap" },
+  weight_trend: { key: "weight_trend", from: "#8B5CF6", to: "#C084FC", solid: "#9D6BFF", icon: "trendingDown" },
+  diversity: { key: "diversity", from: "#F59E0B", to: "#FDE047", solid: "#F59E0B", icon: "layers" },
+};
+
+export const VITALITY_RING_STYLES = [
+  VITALITY_RING_STYLES_BY_KEY.activity,
+  VITALITY_RING_STYLES_BY_KEY.nutrition,
+  VITALITY_RING_STYLES_BY_KEY.balance,
+  VITALITY_RING_STYLES_BY_KEY.weight_trend,
+  VITALITY_RING_STYLES_BY_KEY.diversity,
+];
+
+export function getVitalityStyle(dim, idx = 0) {
+  return (
+    VITALITY_RING_STYLES_BY_KEY[dim?.key] ||
+    VITALITY_RING_STYLES[idx % VITALITY_RING_STYLES.length]
+  );
+}
+
+export function renderConcentricActivityRings(
+  container,
+  dimensions,
+  totalScore,
+  grade,
+  options = {}
+) {
+  const { onHover = null } = options;
+  const dims = (dimensions || []).slice(0, 5);
+  if (!dims.length) {
+    renderEmptyChart(container, "暂无多维健康评估", "录入基础档案与记录后自动生成多维活力环。");
+    return { highlight: () => {} };
+  }
+
+  const size = 286;
+  const cx = size / 2;
+  const cy = size / 2;
+  const isFour = dims.length <= 4;
+  const radii = isFour ? [126, 102, 78, 54] : [130, 110, 90, 70, 50];
+  const tickCounts = isFour ? [80, 68, 54, 40] : [84, 72, 60, 48, 36];
+  const strokeW = isFour ? 16 : 13.5;
+
+  const defs = dims
+    .map((d, idx) => {
+      const style = getVitalityStyle(d, idx);
+      const gid = uid(`ringg_${idx}`);
+      d._gid = gid;
+      d._style = style;
+      return `
+        <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${style.from}" />
+          <stop offset="100%" stop-color="${style.to}" />
+        </linearGradient>
+      `;
+    })
+    .join("");
+
+  const ringsMarkup = dims
+    .map((d, idx) => {
+      const r = radii[idx] || 44;
+      const ticks = tickCounts[idx] || 36;
+      const innerR = r - strokeW * 0.48;
+      const outerR = r + strokeW * 0.48;
+      const lines = [];
+      for (let t = 0; t < ticks; t++) {
+        const angle = (t / ticks) * Math.PI * 2 - Math.PI / 2;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        lines.push(
+          `<line x1="${(cx + innerR * cos).toFixed(1)}" y1="${(cy + innerR * sin).toFixed(1)}" x2="${(cx + outerR * cos).toFixed(1)}" y2="${(cy + outerR * sin).toFixed(1)}" stroke="${d._style.solid}" stroke-width="1.4" stroke-linecap="round" opacity="0.22" />`
+        );
+      }
+
+      const C = 2 * Math.PI * r;
+      const rawScore = Math.max(0, Math.min(100, Number(d.score || 0)));
+      const frac = rawScore <= 0 ? 0 : rawScore >= 100 ? 0.996 : Math.max(0.035, rawScore / 100);
+      const dashLen = frac * C;
+
+      return `
+        <g class="vitality-ring-group" data-ring-idx="${idx}" style="cursor:pointer;transition:opacity 180ms ease;">
+          <g class="vitality-ticks">${lines.join("")}</g>
+          ${
+            rawScore > 0
+              ? `<circle class="vitality-arc" cx="${cx}" cy="${cy}" r="${r}"
+                  fill="none" stroke="url(#${d._gid})" stroke-width="${strokeW}"
+                  stroke-linecap="round"
+                  stroke-dasharray="${dashLen.toFixed(2)} ${(C - dashLen + 4).toFixed(2)}"
+                  transform="rotate(-90 ${cx} ${cy})"
+                  style="transition:stroke-width 180ms var(--ease-out-expo), opacity 180ms ease;" />`
+              : ""
+          }
+          <circle cx="${cx}" cy="${(cy - r).toFixed(1)}" r="3.1" fill="${rawScore > 0 ? "#FFFFFF" : d._style.solid}" opacity="${rawScore > 0 ? "0.94" : "0.42"}" style="pointer-events:none;" />
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="transparent" stroke-width="${strokeW + 6}" />
+        </g>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <div style="position:relative;width:${size}px;height:${size}px;display:grid;place-items:center;">
+      <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="overflow:visible;">
+        <defs>${defs}</defs>
+        ${ringsMarkup}
+      </svg>
+      <div class="vitality-ring-center" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;">
+        <span class="vitality-center-val num" style="font-size:32px;font-weight:800;letter-spacing:-0.04em;line-height:1;color:var(--text-1);">${totalScore}</span>
+        <span class="vitality-center-lbl" style="font-size:11.5px;font-weight:600;color:var(--accent);margin-top:4px;">${escapeHtml(grade || "")}</span>
+      </div>
+    </div>
+  `;
+
+  const groups = container.querySelectorAll(".vitality-ring-group");
+  const centerVal = container.querySelector(".vitality-center-val");
+  const centerLbl = container.querySelector(".vitality-center-lbl");
+
+  function highlight(idx, emit = false) {
+    groups.forEach((g, i) => {
+      const arc = g.querySelector(".vitality-arc");
+      if (idx === -1) {
+        g.style.opacity = "1";
+        if (arc) arc.setAttribute("stroke-width", String(strokeW));
+      } else {
+        g.style.opacity = i === idx ? "1" : "0.26";
+        if (arc) arc.setAttribute("stroke-width", i === idx ? String(strokeW + 2) : String(strokeW));
+      }
+    });
+    if (idx === -1) {
+      centerVal.textContent = String(totalScore);
+      centerLbl.textContent = grade || "";
+      centerLbl.style.color = "var(--accent)";
+    } else {
+      const item = dims[idx];
+      centerVal.textContent = String(item.score);
+      centerLbl.textContent = item.label;
+      centerLbl.style.color = item._style.solid;
+    }
+    if (emit && typeof onHover === "function") {
+      onHover(idx);
+    }
+  }
+
+  groups.forEach((g) => {
+    g.addEventListener("mouseenter", () => highlight(Number(g.dataset.ringIdx), true));
+    g.addEventListener("mouseleave", () => highlight(-1, true));
+  });
+
+  return {
+    highlight: (idx) => highlight(idx, false),
+  };
+}
+
 export function renderHealthRadar(container, dimensions, totalScore, grade) {
-  const dims = dimensions || [];
-  if (dims.length !== 5) {
-    renderEmptyChart(container, "暂无健康评估", "录入基础档案与记录后自动生成五维评估。");
+  return renderConcentricActivityRings(container, dimensions, totalScore, grade);
+}
+
+// ---------------------------------------------------------------------------
+// 10. 健康摘要变化趋势对比微图（致敬小米运动健康：前灰后彩柱 / 折线 / 双期对比条）
+// ---------------------------------------------------------------------------
+export const SUMMARY_COLORS = {
+  orange: { solid: "#FF6B35", from: "#FF512F", to: "#FF8A3D" },
+  green: { solid: "#22C55E", from: "#16A34A", to: "#4ADE80" },
+  blue: { solid: "#24B8FA", from: "#1C9CFF", to: "#38DEF7" },
+  amber: { solid: "#F59E0B", from: "#D97706", to: "#FBBF24" },
+  purple: { solid: "#8B5CF6", from: "#7C3AED", to: "#C084FC" },
+};
+
+function fmtSummaryMetric(val, unit) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
+  const n = Number(val);
+  if (unit === "分/km") return fmtPace(n);
+  if (unit === "kg" || unit === "次/周") return n.toFixed(1);
+  if (unit === "%") return `${n.toFixed(1)}%`;
+  return fmtNum(Math.round(n));
+}
+
+export function renderSummaryMiniChart(container, item) {
+  const palette = SUMMARY_COLORS[item.color] || SUMMARY_COLORS.green;
+  const series = item.series || [];
+  const validSeries = series.filter((p) => p.value !== null && p.value !== undefined);
+
+  // 形态 A：双期粗圆角横向对比条（或数据点太少时自动降级到此清晰视图）
+  if (item.chart_type === "compare_bars" || validSeries.length < 3) {
+    const rec = item.recent_value;
+    const base = item.baseline_value;
+    const maxVal = Math.max(Math.abs(rec || 0), Math.abs(base || 0), item.unit === "%" ? 100 : 1);
+    const recW = rec !== null && rec !== undefined ? Math.max(8, (Math.abs(rec) / maxVal) * 100) : 0;
+    const baseW = base !== null && base !== undefined ? Math.max(8, (Math.abs(base) / maxVal) * 100) : 0;
+
+    container.innerHTML = `
+      <div class="cmp-bars-wrap num">
+        <div class="cmp-bar-row">
+          <div class="cmp-bar-top">
+            <span><span class="cmp-bar-num">${fmtSummaryMetric(rec, item.unit)}</span>${item.unit && item.unit !== "%" && item.unit !== "分/km" ? `<span class="cmp-bar-unit">${escapeHtml(item.unit)}</span>` : ""}</span>
+            <span class="cmp-bar-tag" style="color:${palette.solid};font-weight:600;">${escapeHtml(item.recent_label || "近期")}</span>
+          </div>
+          <div class="cmp-bar-track">
+            <div class="cmp-bar-fill" style="width:${recW.toFixed(1)}%;background:linear-gradient(90deg,${palette.from},${palette.to});"></div>
+          </div>
+        </div>
+        ${
+          base !== null && base !== undefined
+            ? `
+            <div class="cmp-bar-row">
+              <div class="cmp-bar-top">
+                <span><span class="cmp-bar-num" style="font-size:15px;color:var(--text-2);">${fmtSummaryMetric(base, item.unit)}</span>${item.unit && item.unit !== "%" && item.unit !== "分/km" ? `<span class="cmp-bar-unit">${escapeHtml(item.unit)}</span>` : ""}</span>
+                <span class="cmp-bar-tag">${escapeHtml(item.baseline_label || "前期均值")}</span>
+              </div>
+              <div class="cmp-bar-track">
+                <div class="cmp-bar-fill" style="width:${baseW.toFixed(1)}%;background:var(--chart-bar-muted);"></div>
+              </div>
+            </div>`
+            : ""
+        }
+      </div>
+    `;
     return;
   }
 
-  const size = 180;
-  const cx = size / 2;
-  const cy = size / 2 + 4;
-  const maxR = 60;
-  const angles = dims.map((_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / 5);
+  // 形态 B：前灰后彩微折线图（用于体重走势、跑步配速）
+  const W = Math.max(300, container.clientWidth || 380);
+  const H = 104;
+  const padL = 8;
+  const padR = 8;
+  const padT = 22;
+  const padB = 20;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
 
-  const ptAt = (r, idx) => ({
-    x: cx + r * Math.cos(angles[idx]),
-    y: cy + r * Math.sin(angles[idx]),
-  });
+  if (item.chart_type === "trend_line") {
+    const vals = validSeries.map((p) => Number(p.value));
+    const minRaw = Math.min(...vals);
+    const maxRaw = Math.max(...vals);
+    const span = Math.max(0.5, maxRaw - minRaw);
+    const minV = minRaw - span * 0.2;
+    const maxV = maxRaw + span * 0.2;
+    const yOf = (v) => padT + (1 - (v - minV) / (maxV - minV)) * plotH;
 
-  const rings = [0.25, 0.5, 0.75, 1]
-    .map((ratio) => {
-      const pts = dims.map((_, i) => ptAt(maxR * ratio, i));
-      return `<polygon points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}" fill="none" stroke="var(--chart-grid)" stroke-width="1" />`;
+    const pts = validSeries.map((p, i) => ({
+      ...p,
+      v: Number(p.value),
+      x: validSeries.length === 1 ? padL + plotW / 2 : padL + (i / (validSeries.length - 1)) * plotW,
+      y: yOf(Number(p.value)),
+    }));
+
+    const firstRecentIdx = pts.findIndex((p) => p.is_recent);
+    const basePts = firstRecentIdx > 0 ? pts.slice(0, firstRecentIdx + 1) : [];
+    const recPts = firstRecentIdx >= 0 ? pts.slice(firstRecentIdx) : pts;
+    const lastPt = pts[pts.length - 1];
+
+    const splitX = firstRecentIdx > 0 ? pts[firstRecentIdx].x : null;
+
+    container.innerHTML = `
+      <div class="chart-stage" style="height:${H}px;">
+        <svg class="chart-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+          ${splitX !== null ? `<line x1="${splitX.toFixed(1)}" y1="${padT - 4}" x2="${splitX.toFixed(1)}" y2="${H - padB}" stroke="var(--border-strong)" stroke-dasharray="3 3" stroke-width="1" />` : ""}
+          ${basePts.length > 1 ? `<path d="${buildSmoothPath(basePts)}" fill="none" stroke="var(--chart-axis)" stroke-width="1.8" opacity="0.55" stroke-linecap="round" />` : ""}
+          ${recPts.length > 1 ? `<path d="${buildSmoothPath(recPts)}" fill="none" stroke="${palette.solid}" stroke-width="2.6" stroke-linecap="round" />` : ""}
+          <circle cx="${lastPt.x.toFixed(1)}" cy="${lastPt.y.toFixed(1)}" r="4.2" fill="${palette.solid}" stroke="var(--bg-surface)" stroke-width="2" />
+          <text x="${padL}" y="13" fill="var(--text-3)" font-size="11" class="num">${escapeHtml(item.baseline_label || "前期")} ${fmtSummaryMetric(item.baseline_value, item.unit)}</text>
+          <text x="${W - padR}" y="13" text-anchor="end" fill="${palette.solid}" font-size="11.5" font-weight="700" class="num">${escapeHtml(item.recent_label || "近期")} ${fmtSummaryMetric(item.recent_value, item.unit)}</text>
+          <text x="${padL}" y="${H - 4}" fill="var(--chart-axis)" font-size="10.5" class="num">${shortDay(pts[0].day)}</text>
+          <text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="var(--chart-axis)" font-size="10.5" class="num">${shortDay(lastPt.day)}</text>
+        </svg>
+      </div>
+    `;
+    return;
+  }
+
+  // 形态 C：前灰后彩趋势柱状微图（复刻图 4：前 N 天灰柱均值 vs 近 7 天彩色高亮柱均值）
+  const n = series.length;
+  const maxVal = Math.max(...validSeries.map((p) => Number(p.value)), item.baseline_value || 0, item.recent_value || 0, 10);
+  const maxV = maxVal * 1.15;
+  const yOf = (v) => padT + (1 - v / maxV) * plotH;
+  const slotW = plotW / Math.max(1, n);
+  const barW = Math.max(3, Math.min(13, slotW * 0.62));
+  const firstRecentIdx = series.findIndex((p) => p.is_recent);
+  const splitX = firstRecentIdx > 0 ? padL + firstRecentIdx * slotW : null;
+
+  const bars = series
+    .map((p, i) => {
+      const cx = padL + (i + 0.5) * slotW;
+      const x = cx - barW / 2;
+      if (p.value === null || p.value === undefined) {
+        return `<circle cx="${cx.toFixed(1)}" cy="${(H - padB - 2).toFixed(1)}" r="1.2" fill="var(--chart-bar-muted)" opacity="0.6" />`;
+      }
+      const v = Number(p.value);
+      const h = v > 0 ? Math.max(3, H - padB - yOf(v)) : 2;
+      const y = H - padB - h;
+      const fill = p.is_recent ? palette.solid : "var(--chart-bar-muted)";
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2.5" fill="${fill}" opacity="${p.is_recent ? "0.95" : "0.7"}" />`;
     })
     .join("");
 
-  const spokes = dims
-    .map((_, i) => {
-      const end = ptAt(maxR, i);
-      return `<line x1="${cx}" y1="${cy}" x2="${end.x.toFixed(1)}" y2="${end.y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" />`;
+  const baseLine =
+    item.baseline_value !== null && item.baseline_value !== undefined && splitX !== null
+      ? `<line x1="${padL}" y1="${yOf(item.baseline_value).toFixed(1)}" x2="${(splitX - 3).toFixed(1)}" y2="${yOf(item.baseline_value).toFixed(1)}" stroke="var(--text-3)" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.85" />`
+      : "";
+  const recLine =
+    item.recent_value !== null && item.recent_value !== undefined
+      ? `<line x1="${(splitX ?? padL).toFixed(1)}" y1="${yOf(item.recent_value).toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${yOf(item.recent_value).toFixed(1)}" stroke="${palette.solid}" stroke-width="1.6" stroke-dasharray="3 3" />`
+      : "";
+
+  container.innerHTML = `
+    <div class="chart-stage" style="height:${H}px;">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+        ${splitX !== null ? `<line x1="${splitX.toFixed(1)}" y1="${padT - 2}" x2="${splitX.toFixed(1)}" y2="${H - padB}" stroke="var(--border-strong)" stroke-dasharray="2 2" stroke-width="1" />` : ""}
+        ${bars}
+        ${baseLine}
+        ${recLine}
+        <text x="${padL}" y="13" fill="var(--text-3)" font-size="11" class="num">${escapeHtml(item.baseline_label || "前期")} ${fmtSummaryMetric(item.baseline_value, item.unit)} ${escapeHtml(item.unit || "")}</text>
+        <text x="${W - padR}" y="13" text-anchor="end" fill="${palette.solid}" font-size="11.5" font-weight="700" class="num">${escapeHtml(item.recent_label || "近期")} ${fmtSummaryMetric(item.recent_value, item.unit)} ${escapeHtml(item.unit || "")}</text>
+        <text x="${padL}" y="${H - 4}" fill="var(--chart-axis)" font-size="10.5" class="num">${shortDay(series[0]?.day)}</text>
+        <text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="var(--chart-axis)" font-size="10.5" class="num">${shortDay(series[series.length - 1]?.day)}</text>
+      </svg>
+    </div>
+  `;
+}
+
+// ---------------------------------------------------------------------------
+// 11. 图形化深度统计图（全面取代传统枯燥数据表格）
+// ---------------------------------------------------------------------------
+
+/** 11.1 各运动项目多维效率可视化对比图（支持切换消耗/燃脂效率/里程/次数） */
+export function renderKindEfficiencyChart(container, kindStats, metric = "kcal") {
+  const rows = (kindStats || []).filter((r) => r.sessions > 0);
+  if (!rows.length) {
+    renderEmptyChart(container, "此区间暂无运动项目数据", "记录运动后将自动生成各项目多维效率对比图。");
+    return;
+  }
+
+  const metricConfig = {
+    kcal: { get: (r) => r.kcal, fmt: (r) => `${fmtNum(r.kcal)} kcal`, sub: (r) => `${r.sessions}次 · 次均 ${r.avg_kcal.toFixed(0)} kcal · ${r.kcal_per_min.toFixed(1)} kcal/分` },
+    kcal_per_min: { get: (r) => r.kcal_per_min, fmt: (r) => `${r.kcal_per_min.toFixed(1)} kcal/分`, sub: (r) => `共 ${r.minutes} 分钟 · 消耗 ${fmtNum(r.kcal)} kcal` },
+    km: { get: (r) => r.km, fmt: (r) => (r.km > 0 ? `${r.km.toFixed(1)} km` : "无里程"), sub: (r) => `${r.sessions}次 · 时长 ${r.minutes} 分钟 · 消耗 ${fmtNum(r.kcal)} kcal` },
+    sessions: { get: (r) => r.sessions, fmt: (r) => `${r.sessions} 次`, sub: (r) => `占比 ${r.minute_pct.toFixed(1)}% · 累计 ${r.minutes} 分钟` },
+  };
+  const cfg = metricConfig[metric] || metricConfig.kcal;
+  const sorted = [...rows].sort((a, b) => cfg.get(b) - cfg.get(a));
+  const maxVal = Math.max(...sorted.map((r) => cfg.get(r)), 1);
+  const colors = ["#FF6B35", "#22C55E", "#24B8FA", "#F59E0B", "#8B5CF6"];
+
+  container.innerHTML = `
+    <div class="rank-list">
+      ${sorted
+        .map((r, idx) => {
+          const val = cfg.get(r);
+          const pct = val > 0 ? Math.max(5, (val / maxVal) * 100) : 0;
+          const color = colors[idx % colors.length];
+          return `
+            <div class="rank-row">
+              <div class="rank-meta">
+                <div class="rank-left">
+                  <span class="rank-num ${idx === 0 ? "top" : ""}">${idx + 1}</span>
+                  <span class="rank-name">${escapeHtml(r.label)}</span>
+                  <span class="subtle num" style="font-size:11.5px;">${escapeHtml(cfg.sub(r))}</span>
+                </div>
+                <strong class="num" style="color:var(--text-1);">${escapeHtml(cfg.fmt(r))}</strong>
+              </div>
+              <div class="rank-track">
+                <div class="rank-fill" style="width:${pct.toFixed(1)}%;background:${color};"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+/** 11.2 按周训练负荷与体重双轴组合图（底部柱子展示负荷 + 上方平滑线叠加周均体重） */
+export function renderWeeklyComboChart(container, weeklyStats, metric = "minutes", options = {}) {
+  const { height = 224 } = options;
+  const weeks = weeklyStats || [];
+  if (!weeks.length) {
+    renderEmptyChart(container, "暂无按周趋势统计", "选择有效统计周期后将绘制每周汇总对比图。");
+    return;
+  }
+
+  const metricMeta = {
+    minutes: { label: "运动时长", unit: "分", get: (w) => w.minutes, color: "var(--accent)" },
+    burn_kcal: { label: "运动消耗", unit: "kcal", get: (w) => w.burn_kcal, color: "#FF6B35" },
+    avg_intake_kcal: { label: "日均饮食", unit: "kcal", get: (w) => w.avg_intake_kcal || 0, color: "var(--chart-pace)" },
+  };
+  const cfg = metricMeta[metric] || metricMeta.minutes;
+
+  const W = Math.max(420, container.clientWidth || 680);
+  const H = height;
+  const padL = 46;
+  const padR = 46;
+  const padT = 26;
+  const padB = 30;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const barVals = weeks.map((w) => cfg.get(w));
+  const maxBar = Math.max(...barVals, 10) * 1.22;
+  const yBar = (v) => padT + (1 - v / maxBar) * plotH;
+
+  const weightPtsRaw = weeks
+    .map((w, i) => ({ idx: i, w, kg: w.avg_weight }))
+    .filter((p) => p.kg !== null && p.kg !== undefined);
+
+  let yWt = () => padT + plotH / 2;
+  let wMin = 0;
+  let wMax = 100;
+  if (weightPtsRaw.length) {
+    const kgs = weightPtsRaw.map((p) => Number(p.kg));
+    const span = Math.max(1.2, Math.max(...kgs) - Math.min(...kgs));
+    wMin = Math.min(...kgs) - span * 0.25;
+    wMax = Math.max(...kgs) + span * 0.25;
+    yWt = (v) => padT + (1 - (v - wMin) / (wMax - wMin)) * plotH;
+  }
+
+  const n = weeks.length;
+  const slotW = plotW / n;
+  const barW = Math.max(14, Math.min(44, slotW * 0.44));
+
+  const yTicks = [0, 0.5, 1]
+    .map((r) => {
+      const y = padT + r * plotH;
+      const lv = Math.round(maxBar * (1 - r));
+      const rv = weightPtsRaw.length ? (wMax - r * (wMax - wMin)).toFixed(1) : "";
+      return `
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" />
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--chart-axis)" font-size="11" class="num">${lv}</text>
+        ${rv ? `<text x="${W - padR + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="#8B5CF6" font-size="11" class="num">${rv}</text>` : ""}
+      `;
     })
     .join("");
 
-  const dataPts = dims.map((d, i) => ptAt((Math.max(6, Number(d.score || 0)) / 100) * maxR, i));
-  const poly = dataPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-
-  const labels = dims
-    .map((d, i) => {
-      const lp = ptAt(maxR + 18, i);
-      return `<text x="${lp.x.toFixed(1)}" y="${(lp.y + 3.5).toFixed(1)}" text-anchor="middle" fill="var(--text-2)" font-size="10.5" font-weight="500">${escapeHtml(d.label)}</text>`;
+  const bars = weeks
+    .map((w, i) => {
+      const cx = padL + (i + 0.5) * slotW;
+      const x = cx - barW / 2;
+      const v = cfg.get(w);
+      const h = v > 0 ? Math.max(4, H - padB - yBar(v)) : 3;
+      const y = H - padB - h;
+      return `
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}"
+          rx="5" fill="${cfg.color}" opacity="${v > 0 ? "0.84" : "0.22"}" />
+        ${v > 0 ? `<text x="${cx.toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" fill="var(--text-2)" font-size="10.5" font-weight="600" class="num">${fmtNum(v)}</text>` : ""}
+        <text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--chart-axis)" font-size="10.5" class="num">${escapeHtml(w.week_label)}</text>
+      `;
     })
     .join("");
 
-  const dots = dataPts
+  const linePts = weightPtsRaw.map((p) => ({
+    x: padL + (p.idx + 0.5) * slotW,
+    y: yWt(Number(p.kg)),
+    kg: Number(p.kg),
+  }));
+  const weightLine =
+    linePts.length > 1
+      ? `<path d="${buildSmoothPath(linePts)}" fill="none" stroke="#8B5CF6" stroke-width="2.4" stroke-linecap="round" />`
+      : "";
+  const weightDots = linePts
     .map(
-      (p, i) =>
-        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="var(--accent)" stroke="var(--bg-surface)" stroke-width="1.5">
-          <title>${escapeHtml(dims[i].label)}：${dims[i].score} 分（${escapeHtml(dims[i].detail)}）</title>
-        </circle>`
+      (p) =>
+        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#8B5CF6" stroke="var(--bg-surface)" stroke-width="2" />`
     )
     .join("");
 
   container.innerHTML = `
-    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
-      <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="overflow:visible;">
-        ${rings}
-        ${spokes}
-        <polygon points="${poly}" fill="var(--accent-soft-2)" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" />
-        ${dots}
-        ${labels}
-        <text x="${cx}" y="${cy + 3}" text-anchor="middle" fill="var(--text-1)" font-size="18" font-weight="750" class="num">${totalScore}</text>
-        <text x="${cx}" y="${cy + 16}" text-anchor="middle" fill="var(--accent)" font-size="10" font-weight="600">${escapeHtml(grade || "")}</text>
-      </svg>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="chart-stage" style="height:${H}px;">
+        <svg class="chart-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+          ${yTicks}
+          ${bars}
+          ${weightLine}
+          ${weightDots}
+          <rect class="hover-band" y="${padT}" height="${plotH}" fill="var(--bg-hover)" style="display:none;pointer-events:none;" rx="6" />
+          <rect class="hit-area" x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />
+        </svg>
+        <div class="chart-tooltip num"></div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:14px;font-size:11.5px;color:var(--text-3);">
+        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2.5px;background:${cfg.color};display:inline-block;"></span>${cfg.label}（${cfg.unit}）</span>
+        ${weightPtsRaw.length ? `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:999px;background:#8B5CF6;display:inline-block;"></span>周均体重（kg）</span>` : ""}
+      </div>
+    </div>
+  `;
+
+  const stage = container.querySelector(".chart-stage");
+  const svg = stage.querySelector("svg");
+  const hit = stage.querySelector(".hit-area");
+  const band = stage.querySelector(".hover-band");
+  const tip = stage.querySelector(".chart-tooltip");
+
+  hit.addEventListener("mousemove", (e) => {
+    const rect = svg.getBoundingClientRect();
+    const relX = ((e.clientX - rect.left) / rect.width) * W;
+    const idx = Math.max(0, Math.min(n - 1, Math.floor((relX - padL) / slotW)));
+    const w = weeks[idx];
+    const cx = padL + (idx + 0.5) * slotW;
+    band.style.display = "block";
+    band.setAttribute("x", (padL + idx * slotW + 2).toFixed(1));
+    band.setAttribute("width", Math.max(8, slotW - 4).toFixed(1));
+
+    const intakeTxt = w.avg_intake_kcal !== null ? `${fmtNum(w.avg_intake_kcal)} kcal/天` : "未记饮食";
+    const wtTxt = w.avg_weight !== null ? `${w.avg_weight.toFixed(1)} kg${w.weight_delta !== null ? ` (${w.weight_delta > 0 ? "+" : ""}${w.weight_delta.toFixed(1)})` : ""}` : "无称重";
+    tip.innerHTML = `
+      <div><strong>${w.week_label}</strong> · 活跃 ${w.active_days}/${w.days} 天</div>
+      <div class="chart-tooltip-sub">运动 ${w.sessions} 次 · ${fmtNum(w.minutes)} 分 · 消耗 ${fmtNum(w.burn_kcal)} kcal</div>
+      <div class="chart-tooltip-sub">饮食 ${intakeTxt} · 体重 ${wtTxt}</div>
+    `;
+    tip.style.left = `${Math.max(18, Math.min(82, (cx / W) * 100))}%`;
+    tip.style.top = `${Math.max(46, yBar(cfg.get(w)))}px`;
+    tip.classList.add("visible");
+  });
+
+  hit.addEventListener("mouseleave", () => {
+    band.style.display = "none";
+    tip.classList.remove("visible");
+  });
+}
+
+/** 11.3 四餐热量结构 100% 堆叠比例带与日均对比可视化 */
+export function renderMealStructureBars(container, slotStats) {
+  const rows = slotStats || [];
+  const totalKcal = rows.reduce((acc, r) => acc + (r.total_kcal || 0), 0);
+  if (!rows.length || totalKcal <= 0) {
+    renderEmptyChart(container, "暂无四餐热量结构", "记录饮食后将自动呈现各餐热量比例与日均对比。");
+    return;
+  }
+  const colors = ["var(--chart-slot-1)", "var(--chart-slot-2)", "var(--chart-slot-3)", "var(--chart-slot-4)"];
+  const maxDay = Math.max(...rows.map((r) => r.avg_per_recorded_day || 0), 1);
+
+  container.innerHTML = `
+    <div class="stacked-bar-track">
+      ${rows
+        .filter((r) => r.pct > 0)
+        .map((r, idx) => {
+          const ci = rows.indexOf(r);
+          return `<div class="stacked-bar-seg" style="width:${r.pct.toFixed(1)}%;background:${colors[ci % colors.length]};" title="${escapeHtml(r.label)} ${r.pct.toFixed(1)}% · 总计 ${fmtNum(r.total_kcal)} kcal"></div>`;
+        })
+        .join("")}
+    </div>
+    <div class="rank-list">
+      ${rows
+        .map((r, idx) => {
+          const w = r.avg_per_recorded_day > 0 ? Math.max(5, (r.avg_per_recorded_day / maxDay) * 100) : 0;
+          return `
+            <div class="rank-row">
+              <div class="rank-meta">
+                <div class="rank-left">
+                  <span style="width:9px;height:9px;border-radius:3px;background:${colors[idx % colors.length]};display:inline-block;"></span>
+                  <span class="rank-name">${escapeHtml(r.label)}</span>
+                  <span class="subtle num" style="font-size:11.5px;">${fmtNum(r.count)} 项 · 总计 ${fmtNum(r.total_kcal)} kcal</span>
+                </div>
+                <span class="num"><strong>${fmtNum(r.avg_per_recorded_day)}</strong> <span class="subtle" style="font-size:11.5px;">kcal/天 · ${r.pct.toFixed(1)}%</span></span>
+              </div>
+              <div class="rank-track">
+                <div class="rank-fill" style="width:${w.toFixed(1)}%;background:${colors[idx % colors.length]};"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+/** 11.4 高频食物 TOP 8 可视化排行条形图 */
+export function renderTopFoodsChart(container, topFoods, mode = "count") {
+  const rows = topFoods || [];
+  if (!rows.length) {
+    renderEmptyChart(container, "此区间暂无高频食物统计", "记录日常饮食后自动生成食物热量与频次排行。");
+    return;
+  }
+  const sorted = [...rows].sort((a, b) =>
+    mode === "kcal" ? b.total_kcal - a.total_kcal : b.count - a.count || b.total_kcal - a.total_kcal
+  );
+  const maxVal = Math.max(...sorted.map((f) => (mode === "kcal" ? f.total_kcal : f.count)), 1);
+
+  container.innerHTML = `
+    <div class="rank-list">
+      ${sorted
+        .map((f, idx) => {
+          const val = mode === "kcal" ? f.total_kcal : f.count;
+          const pct = Math.max(8, (val / maxVal) * 100);
+          return `
+            <div class="rank-row">
+              <div class="rank-meta">
+                <div class="rank-left">
+                  <span class="rank-num ${idx < 3 ? "top" : ""}">${idx + 1}</span>
+                  <span class="rank-name">${escapeHtml(f.food)}</span>
+                  <span class="pill pill-muted" style="font-size:10.5px;padding:1px 6px;">${escapeHtml(f.primary_slot_label)}</span>
+                </div>
+                <span class="num">
+                  <strong>${mode === "kcal" ? `${fmtNum(f.total_kcal)} kcal` : `${fmtNum(f.count)} 次`}</strong>
+                  <span class="subtle" style="font-size:11.5px;"> · 均 ${fmtNum(f.avg_kcal)} kcal</span>
+                </span>
+              </div>
+              <div class="rank-track">
+                <div class="rank-fill" style="width:${pct.toFixed(1)}%;background:${idx < 3 ? "var(--accent)" : "var(--chart-pace)"};opacity:${idx < 3 ? "0.92" : "0.75"};"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")}
     </div>
   `;
 }

@@ -53,6 +53,53 @@ def _http_json(url: str, method: str = "GET", payload: dict | None = None) -> tu
 # ---------------------------------------------------------------------------
 # 1. 元信息与 5 个内置测试账号场景验证
 # ---------------------------------------------------------------------------
+def test_profile_includes_full_history_honors(live_server: FitPulseWebServer) -> None:
+    status, profile = _http_json(f"{live_server.url}/api/profile")
+    assert status == 200
+    assert {"today", "profile", "has_weights", "goals", "progress"} <= profile.keys()
+    assert profile["personal_records"]["all_time_workouts"] > 0
+    labels = {badge["id"]: badge["current_label"] for badge in profile["achievements"]}
+    assert len(labels) == 8
+    assert labels["goal_master"] == "43.9%"
+
+
+def test_desktop_window_bridge(tmp_path: Path) -> None:
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtWidgets import QApplication
+
+    from fitpulse.ui.web_window import WebMainWindow
+
+    app = QApplication.instance() or QApplication([])
+    manager = AccountManager(tmp_path / "data", today_fn=_fixed_today)
+    window = WebMainWindow(manager, today_fn=_fixed_today)
+    try:
+        assert window.windowFlags() & Qt.WindowType.FramelessWindowHint
+        bridge = window._page.webChannel().registeredObjects()["fitpulseWindowBridge"]
+        for signature in ("minimize()", "toggleMaximize()", "closeWindow()", "startDrag()", "isMaximized()"):
+            assert bridge.metaObject().indexOfSlot(signature) >= 0
+        assert window._page.scripts().find("fitpulse-desktop")
+
+        states = []
+        bridge.maximizedChanged.connect(states.append)
+        window.show()
+        app.processEvents()
+        assert not bridge.isMaximized()
+        bridge.toggleMaximize()
+        assert bridge.isMaximized()
+        bridge.toggleMaximize()
+        assert not bridge.isMaximized()
+        assert states[-2:] == [True, False]
+        bridge.minimize()
+        assert window.isMinimized()
+        bridge.closeWindow()
+        assert not window.isVisible()
+    finally:
+        window.close()
+        window._page.deleteLater()
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 def test_meta_and_five_demo_accounts_overview(api_app: FitPulseApiApp) -> None:
     status, meta = api_app.handle("GET", "/api/meta")
     assert status == 200
@@ -70,6 +117,16 @@ def test_meta_and_five_demo_accounts_overview(api_app: FitPulseApiApp) -> None:
     status, ov = api_app.handle("GET", "/api/overview")
     assert status == 200
     assert ov["has_any_data"] is True
+    vitality = ov["vitality"]
+    assert set(vitality) == {"start", "end", "total_days", "health_score", "metabolism", "summary"}
+    assert (vitality["start"], vitality["end"], vitality["total_days"]) == ("2026-05-17", "2026-06-15", 30)
+    dimensions = vitality["health_score"]["dimensions"]
+    assert [item["key"] for item in dimensions] == ["activity", "nutrition", "balance", "weight_trend"]
+    assert vitality["health_score"]["total"] == round(sum(
+        item["score"] * weight for item, weight in zip(dimensions, (0.30, 0.25, 0.25, 0.20))
+    ))
+    assert vitality["metabolism"]["goal_direction"] == "lose"
+    assert vitality["summary"]["total_days"] == 30
     assert ov["progress"]["intake_kcal"] == 1460
     assert ov["progress"]["kcal_left"] == 340
     assert ov["progress"]["weight_pct"] == pytest.approx(43.9, abs=0.2)
@@ -111,7 +168,10 @@ def test_meta_and_five_demo_accounts_overview(api_app: FitPulseApiApp) -> None:
     assert an["pace_by_day"] == []
     assert any(item["kcal"] is None for item in an["intake_by_day"])
     deep = an["deep"]
-    assert len(deep) == 12
+    health_summary = deep["health_summary"]
+    assert (health_summary["start"], health_summary["end"]) == (an["start"], an["end"])
+    assert health_summary["attention_count"] >= 1
+    assert health_summary["total_changes"] == len(health_summary["items"])
     assert deep["summary"]["total_days"] == an["total_days"]
     assert deep["summary"]["total_minutes"] == an["total_minutes"]
     assert deep["summary"]["active_count"] == an["active_count"]
@@ -126,6 +186,9 @@ def test_meta_and_five_demo_accounts_overview(api_app: FitPulseApiApp) -> None:
     assert status == 200
     assert ov["has_any_data"] is False
     assert ov["profile"] is None
+    assert ov["vitality"]["health_score"]["total"] == 0
+    assert ov["vitality"]["health_score"]["grade"] == "待建档"
+    assert all(item["score"] == 0 for item in ov["vitality"]["health_score"]["dimensions"])
 
 
 # ---------------------------------------------------------------------------

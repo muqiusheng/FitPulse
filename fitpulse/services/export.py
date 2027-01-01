@@ -37,6 +37,7 @@ _SHEETS = {
     'meals': ('饮食记录', 'meals', ('id', 'day', 'slot', 'food', 'quantity', 'unit', 'kcal')),
     'weights': ('体重记录', 'weights', ('day', 'kg')),
     'analytics': ('统计分析汇总', 'analytics_summary', ('指标', '值')),
+    'summary': ('健康摘要', 'health_summary', ('维度', '状态', '变化结论', '前期均值', '近期均值', '变化幅度', '单位')),
 }
 _DETAIL_HEADERS = {
     'workouts': ('编号', '日期', '运动类型', '时长（分钟）', '距离（km）', '消耗（kcal）'),
@@ -113,7 +114,7 @@ def export_metadata(db: Database, account: AccountInfo, directory: Path) -> dict
     return {
         'account_name': account.name, 'account_id': account.id,
         'record_counts': {**counts, 'has_profile': has_profile},
-        'default_dir': str(directory.resolve()), 'formats': list(FORMATS),
+        'default_dir': str(directory.resolve()), 'formats': list(FORMATS), 'modules': list(_SHEETS),
     }
 
 
@@ -146,6 +147,15 @@ def _tables(data: dict, modules: tuple[str, ...]) -> dict[str, list[tuple]]:
         elif module == 'analytics':
             rows.extend((_SUMMARY_LABELS.get(key, key), value)
                         for key, value in data['analytics']['summary'].items())
+        elif module == 'summary':
+            summary = data['health_summary']
+            rows.extend((
+                ('统计区间', None, f"{summary['start']} 至 {summary['end']}", None, None, None, None),
+                ('变化统计', None, _change_counts(summary), None, None, None, None),
+                ('综合状态总结', None, summary['ai_summary'], None, None, None, None),
+            ))
+            fields = ('category', 'status_label', 'headline', 'baseline_value', 'recent_value', 'delta_value', 'unit')
+            rows.extend(tuple(item[field] for field in fields) for item in summary['items'])
         else:
             rows.extend(
                 tuple(_DETAIL_LABELS[key].get(row[key], row[key]) if key in _DETAIL_LABELS
@@ -154,6 +164,11 @@ def _tables(data: dict, modules: tuple[str, ...]) -> dict[str, list[tuple]]:
             )
         tables[module] = rows
     return tables
+
+
+def _change_counts(summary: dict) -> str:
+    return (f"共 {summary['total_changes']} 项变化（{summary['attention_count']} 项要留意，"
+            f"{summary['good_count']} 项还不错）")
 
 
 def _csv_cell(value):
@@ -180,7 +195,7 @@ def _csv_payload(tables: dict) -> tuple[bytes, str, str]:
     return output.getvalue(), 'zip', 'application/zip'
 
 
-def _worksheet(rows: list[tuple]) -> ET.Element:
+def _worksheet(rows: list[tuple], *, wrap_summary: bool = False) -> ET.Element:
     sheet = ET.Element('worksheet', xmlns=_MAIN)
     columns = ET.SubElement(sheet, 'cols')
     for col, values in enumerate(zip(*rows), 1):
@@ -190,12 +205,17 @@ def _worksheet(rows: list[tuple]) -> ET.Element:
     data = ET.SubElement(sheet, 'sheetData')
     for number, values in enumerate(rows, 1):
         row = ET.SubElement(data, 'row', r=str(number))
+        if wrap_summary and number > 1:
+            row.set('ht', str(16 * (1 + len(values[2]) // 25)))
+            row.set('customHeight', '1')
         for col, value in enumerate(values):
             if value is None:
                 continue
             cell = ET.SubElement(row, 'c', r=f'{chr(65 + col)}{number}')
             if number == 1:
                 cell.set('s', '1')
+            elif wrap_summary and col == 2:
+                cell.set('s', '2')
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 cell.set('t', 'n')
                 ET.SubElement(cell, 'v').text = str(value)
@@ -215,8 +235,9 @@ _STYLES = f'''<styleSheet xmlns="{_MAIN}">
     <fill><patternFill patternType="solid"><fgColor rgb="FFE0F0EA"/><bgColor indexed="64"/></patternFill></fill></fills>
   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
+  <cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>'''
 
@@ -246,7 +267,8 @@ def _xlsx(tables: dict) -> bytes:
             ET.SubElement(relationships, 'Relationship', Id=rel_id, Type=f'{_REL}/worksheet', Target=target)
             ET.SubElement(types, 'Override', PartName=f'/xl/{target}',
                           ContentType=f'{prefix}.worksheet+xml')
-            archive.writestr(f'xl/{target}', ET.tostring(_worksheet(rows), encoding='utf-8'))
+            sheet = _worksheet(rows, wrap_summary=module == 'summary')
+            archive.writestr(f'xl/{target}', ET.tostring(sheet, encoding='utf-8'))
         for path, element in (('[Content_Types].xml', types), ('_rels/.rels', root_rels),
                               ('xl/workbook.xml', workbook), ('xl/_rels/workbook.xml.rels', relationships)):
             archive.writestr(path, ET.tostring(element, encoding='utf-8'))
@@ -254,7 +276,7 @@ def _xlsx(tables: dict) -> bytes:
     return output.getvalue()
 
 
-def _text_report(meta: dict, tables: dict) -> bytes:
+def _text_report(meta: dict, tables: dict, summary: dict | None = None) -> bytes:
     lines = ['FitPulse 健康数据报告', '=' * 32, f"账号  {meta['account_name']}",
              f"区间  {meta['start']} 至 {meta['end']}", f"导出时间  {meta['exported_at']}"]
     for module, rows in tables.items():
@@ -263,6 +285,21 @@ def _text_report(meta: dict, tables: dict) -> bytes:
             lines.append('暂无记录')
         elif module in ('profile', 'analytics'):
             lines.extend(f'{label}  {value if value is not None else "—"}' for label, value in rows[1:])
+        elif module == 'summary':
+            lines.extend((_change_counts(summary), summary['ai_summary']))
+            for item in summary['items']:
+                unit = item['unit']
+                lines.extend(('', f"{item['category']} · {item['status_label']}", item['headline']))
+                values = []
+                for key in ('baseline', 'recent'):
+                    value = item[f'{key}_value']
+                    label = item[f'{key}_label'] or '前期'
+                    values.append(f'{label} {value:g} {unit}' if value is not None else f'{label} —')
+                delta = item['delta_value']
+                if delta is not None:
+                    delta_unit = '个百分点' if unit == '%' else unit
+                    values.append(f'变化 {delta:+g} {delta_unit}')
+                lines.append('  |  '.join(values))
         else:
             buffer = io.StringIO(newline='')
             csv.writer(buffer, delimiter='\t', lineterminator='\n').writerows(rows)
@@ -324,6 +361,11 @@ def build_export(
             elif module == 'analytics':
                 data[module] = service.deep_analyze(start, end)
                 counts[module] = 1
+            elif module == 'summary':
+                summary = (data['analytics']['health_summary'] if 'analytics' in data
+                           else service.get_health_summary(start, end))
+                data['health_summary'] = summary
+                counts[module] = summary['total_changes']
             else:
                 data[module] = _detail_rows(conn, module, start, end)
                 counts[module] = len(data[module])
@@ -336,7 +378,7 @@ def build_export(
             elif fmt == 'csv':
                 raw, ext, media_type = _csv_payload(tables)
             else:
-                raw = _text_report(meta, tables)
+                raw = _text_report(meta, tables, data.get('health_summary'))
 
     safe_id = re.sub(r'[^a-zA-Z0-9_-]', '_', account.id)[:80] or 'account'
     filename = f'FitPulse_{safe_id}_{today:%Y%m%d}.{ext}'

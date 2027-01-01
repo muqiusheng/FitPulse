@@ -31,11 +31,55 @@ const NAV_ITEMS = [
   { id: "profile", label: "档案与目标", icon: "user", shortcut: "6", render: renderProfilePage },
 ];
 
+export const THEMES = [
+  {
+    id: "glacier",
+    name: "晴空冰川",
+    tag: "推荐 · 清透白昼",
+    swatchBg: "linear-gradient(135deg, #E0F2FE 0%, #ECFEFF 55%, #D1FAE5 100%)",
+    swatchAccent: "#06B6D4",
+    isDark: false,
+  },
+  {
+    id: "mint",
+    name: "晨露薄荷",
+    tag: "森氧白昼",
+    swatchBg: "linear-gradient(135deg, #DCFCE7 0%, #ECFDF5 60%, #CCFBF1 100%)",
+    swatchAccent: "#10B981",
+    isDark: false,
+  },
+  {
+    id: "sunrise",
+    name: "暖阳西柚",
+    tag: "元气白昼",
+    swatchBg: "linear-gradient(135deg, #FFE4E6 0%, #FFEDD5 60%, #FEF3C7 100%)",
+    swatchAccent: "#F97316",
+    isDark: false,
+  },
+  {
+    id: "aurora",
+    name: "极光深空",
+    tag: "炫彩夜间",
+    swatchBg: "linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #164E63 100%)",
+    swatchAccent: "#22D3EE",
+    isDark: true,
+  },
+  {
+    id: "obsidian",
+    name: "静谧曜黑",
+    tag: "极简夜间",
+    swatchBg: "linear-gradient(135deg, #111318 0%, #1F242D 100%)",
+    swatchAccent: "#34D399",
+    isDark: true,
+  },
+];
+
 class FitPulseApp {
   constructor() {
     this.navItems = NAV_ITEMS;
+    this.themes = THEMES;
     this.currentPage = "home";
-    this.theme = document.documentElement.getAttribute("data-theme") || "stone";
+    this.theme = document.documentElement.getAttribute("data-theme") || "glacier";
     this.today = new Date().toISOString().slice(0, 10);
     this.accounts = [];
     this.activeAccount = null;
@@ -67,8 +111,6 @@ class FitPulseApp {
     document.getElementById("cmdSearchIcon").innerHTML = icon("search", 14);
     document.getElementById("iconSidebarTimer").innerHTML = icon("timer", 14);
     document.getElementById("iconSidebarExport").innerHTML = icon("download", 14);
-    document.getElementById("iconSun").innerHTML = icon("sun", 14);
-    document.getElementById("iconMoon").innerHTML = icon("moon", 14);
 
     // 导航菜单（干净呈现图标与名称，不堆砌多余数字角标）
     const navList = document.getElementById("navList");
@@ -102,10 +144,72 @@ class FitPulseApp {
       .getElementById("sidebarExportBtn")
       .addEventListener("click", () => openExportModal(this));
 
-    // 双主题切换（暖石白昼 stone ↔ 静谧深空暗黑 obsidian）
-    document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
-      btn.addEventListener("click", () => this.setTheme(btn.dataset.themeChoice));
-    });
+    // 5 套清透活力主题一键色珠调色盘
+    const swatchesHost = document.getElementById("themeSwatches");
+    if (swatchesHost) {
+      swatchesHost.innerHTML = this.themes
+        .map(
+          (t) => `
+          <button type="button" class="theme-swatch-btn" data-theme-choice="${t.id}"
+            title="${escapeHtml(t.name)}（${escapeHtml(t.tag)}）"
+            style="--swatch-bg:${t.swatchBg};--swatch-accent:${t.swatchAccent};">
+            <span class="theme-swatch-dot"></span>
+          </button>`
+        )
+        .join("");
+
+      swatchesHost.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.setTheme(btn.dataset.themeChoice);
+          const picked = this.themes.find((t) => t.id === btn.dataset.themeChoice);
+          if (picked) showToast(`已切换为「${picked.name}」主题`, { tone: "info", duration: 2200 });
+        });
+      });
+    }
+
+    // 原生无边框桌面窗口控制（仅桌面壳环境显示并绑定）
+    this.mountDesktopWindowControls();
+  }
+
+  mountDesktopWindowControls() {
+    const minBtn = document.getElementById("winBtnMin");
+    const maxBtn = document.getElementById("winBtnMax");
+    const closeBtn = document.getElementById("winBtnClose");
+    const dragZone = document.getElementById("desktopDragZone");
+    const brandBar = document.querySelector(".brand");
+    if (!minBtn || !maxBtn || !closeBtn) return;
+
+    const syncMaxIcon = () => {
+      const isMax = document.documentElement.getAttribute("data-maximized") === "true";
+      maxBtn.innerHTML = icon(isMax ? "winRestore" : "winMax", 13);
+      maxBtn.title = isMax ? "向下还原" : "最大化";
+    };
+
+    minBtn.innerHTML = icon("winMin", 13);
+    closeBtn.innerHTML = icon("x", 14);
+    syncMaxIcon();
+
+    minBtn.addEventListener("click", () => window.fitpulseDesktop?.minimize?.());
+    maxBtn.addEventListener("click", () => window.fitpulseDesktop?.toggleMaximize?.());
+    closeBtn.addEventListener("click", () => window.fitpulseDesktop?.close?.());
+
+    const bindDrag = (el) => {
+      if (!el) return;
+      el.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (e.detail >= 2) return; // 留给双击最大化
+        if (e.target.closest("button, input, select, a")) return;
+        window.fitpulseDesktop?.startDrag?.();
+      });
+      el.addEventListener("dblclick", (e) => {
+        if (e.target.closest("button, input, select, a")) return;
+        window.fitpulseDesktop?.toggleMaximize?.();
+      });
+    };
+    bindDrag(dragZone);
+    bindDrag(brandBar);
+
+    window.addEventListener("fitpulse:window-state", syncMaxIcon);
   }
 
   bindGlobalShortcuts() {
@@ -142,24 +246,25 @@ class FitPulseApp {
   }
 
   setTheme(theme) {
-    const valid = theme === "obsidian" ? "obsidian" : "stone";
-    this.theme = valid;
-    document.documentElement.setAttribute("data-theme", valid);
+    const found = this.themes.find((t) => t.id === theme) || this.themes[0];
+    this.theme = found.id;
+    document.documentElement.setAttribute("data-theme", found.id);
     try {
-      localStorage.setItem("fitpulse-theme", valid);
+      localStorage.setItem("fitpulse-theme-v2", found.id);
     } catch {
       // 忽略隐私模式存储限制
     }
     this.syncThemeButtons();
+    window.dispatchEvent(new CustomEvent("fitpulse:theme-change", { detail: { theme: found.id } }));
   }
 
   syncThemeButtons() {
-    document
-      .getElementById("themeBtnStone")
-      ?.classList.toggle("active", this.theme === "stone");
-    document
-      .getElementById("themeBtnObsidian")
-      ?.classList.toggle("active", this.theme === "obsidian");
+    const cur = this.themes.find((t) => t.id === this.theme) || this.themes[0];
+    const lbl = document.getElementById("themeCurLabel");
+    if (lbl) lbl.textContent = cur.name;
+    document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.themeChoice === this.theme);
+    });
   }
 
   async reloadAccounts() {

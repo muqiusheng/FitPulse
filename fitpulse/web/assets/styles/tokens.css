@@ -1,8 +1,10 @@
 /* ==========================================================================
-   FitPulse Design System Tokens
-   双主题设计体系：
-   - stone    : 方案 A · 暖石极简白昼（Oura × Apple Health）
-   - obsidian : 方案 C · 静谧深空暗黑（Linear × Whoop）
+   FitPulse Design System Tokens — 5 套精选清透活力主题体系
+   1. glacier  (默认推荐) : 晴空冰川 · 清透空气感活力白昼（冰蓝×翡翠活氧）
+   2. mint               : 晨露薄荷 · 鲜氧绿意通透白昼
+   3. sunrise            : 暖阳西柚 · 元气晨跑活力白昼
+   4. aurora             : 极光深空 · 炫彩霓虹活力暗黑（小米健康×Whoop 风）
+   5. obsidian           : 静谧曜黑 · 经典极简护眼暗黑
    ========================================================================== */
 
 @font-face {
@@ -17,17 +19,16 @@
 }
 
 :root {
-  /* 西文与数字优先使用离线 Inter Variable；中文优先使用现代高颜值无衬线黑体 */
   --font-sans: "Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Noto Sans SC",
     "Source Han Sans SC", "Alibaba PuHuiTi 3.0", "Hiragino Sans GB",
     -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
   --font-mono: "Inter", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
   --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 11px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
   --radius-pill: 999px;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -36,77 +37,300 @@
   --dur-base: 220ms;
   --dur-slow: 340ms;
 
-  --sidebar-width: 232px;
-  --content-max: 1120px;
+  --sidebar-width: 234px;
+  --content-max: 1140px;
 }
 
-/* ===== 方案 A：暖石极简白昼（Stone） ===== */
-:root[data-theme="stone"] {
+/* ==========================================================================
+   1. 晴空冰川（glacier · 默认首选）：极度清澈通透、冰川活氧运动感
+   ========================================================================== */
+:root[data-theme="glacier"],
+:root:not([data-theme]) {
   color-scheme: light;
-  --bg-canvas: #F6F5F0;
-  --bg-sidebar: #EFECE5;
-  --bg-surface: #FFFFFF;
-  --bg-surface-2: #FAF9F6;
-  --bg-subtle: #F2EFE8;
-  --bg-hover: rgba(24, 24, 27, 0.045);
-  --bg-overlay: rgba(24, 24, 27, 0.36);
+  --bg-canvas: #F1F7FC;
+  --bg-canvas-grad:
+    radial-gradient(920px circle at 12% -6%, rgba(56, 189, 248, 0.16), transparent 56%),
+    radial-gradient(760px circle at 92% 4%, rgba(16, 185, 129, 0.13), transparent 54%),
+    radial-gradient(640px circle at 54% 100%, rgba(14, 165, 233, 0.08), transparent 58%),
+    linear-gradient(180deg, #F4F9FE 0%, #EEF5FB 100%);
+  --bg-sidebar: rgba(255, 255, 255, 0.72);
+  --bg-surface: rgba(255, 255, 255, 0.88);
+  --bg-surface-2: rgba(240, 248, 255, 0.76);
+  --bg-subtle: rgba(226, 240, 251, 0.72);
+  --bg-hover: rgba(14, 165, 233, 0.07);
+  --bg-overlay: rgba(15, 23, 42, 0.26);
 
-  --border: rgba(24, 24, 27, 0.085);
-  --border-strong: rgba(24, 24, 27, 0.16);
-  --border-focus: #1F6F5B;
+  --border: rgba(14, 116, 144, 0.10);
+  --border-strong: rgba(14, 116, 144, 0.20);
+  --border-focus: #0EA5E9;
 
-  --text-1: #18181B;
-  --text-2: #52525B;
-  --text-3: #8A8A93;
+  --text-1: #0F172A;
+  --text-2: #475569;
+  --text-3: #8395AB;
 
-  --accent: #1F6F5B;
-  --accent-hover: #185848;
+  --accent: #0891B2;
+  --accent-hover: #0E7490;
+  --accent-grad: linear-gradient(135deg, #06B6D4 0%, #10B981 100%);
+  --accent-shadow: 0 6px 18px rgba(6, 182, 212, 0.26), 0 1px 2px rgba(6, 182, 212, 0.18);
   --accent-fg: #FFFFFF;
-  --accent-soft: rgba(31, 111, 91, 0.095);
-  --accent-soft-2: rgba(31, 111, 91, 0.16);
+  --accent-soft: rgba(6, 182, 212, 0.11);
+  --accent-soft-2: rgba(6, 182, 212, 0.18);
 
-  --success: #1F6F5B;
-  --success-soft: rgba(31, 111, 91, 0.10);
-  --warn: #B45309;
-  --warn-soft: rgba(180, 83, 9, 0.10);
-  --danger: #DC2626;
-  --danger-soft: rgba(220, 38, 38, 0.10);
-  --info: #2563EB;
-  --info-soft: rgba(37, 99, 235, 0.10);
+  --success: #059669;
+  --success-soft: rgba(16, 185, 129, 0.12);
+  --warn: #EA580C;
+  --warn-soft: rgba(249, 115, 22, 0.12);
+  --danger: #E11D48;
+  --danger-soft: rgba(225, 29, 72, 0.11);
+  --info: #0284C7;
+  --info-soft: rgba(14, 165, 233, 0.12);
 
-  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --shadow-card-hover: 0 4px 14px rgba(24, 24, 27, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --shadow-pop: 0 18px 48px rgba(24, 24, 27, 0.16), 0 2px 6px rgba(24, 24, 27, 0.06);
-  --shadow-thumb: 0 1px 3px rgba(24, 24, 27, 0.10), 0 0 0 0.5px rgba(24, 24, 27, 0.04);
+  --shadow-card: 0 4px 20px rgba(14, 116, 144, 0.055), 0 1px 2px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --shadow-card-hover: 0 10px 28px rgba(14, 116, 144, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04), inset 0 1px 0 #FFFFFF;
+  --shadow-pop: 0 22px 54px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(14, 116, 144, 0.08);
+  --shadow-thumb: 0 2px 6px rgba(14, 116, 144, 0.14), 0 0 0 0.5px rgba(14, 165, 233, 0.12);
 
-  /* 图表专用调色（低饱和高级克制色板） */
-  --chart-grid: rgba(24, 24, 27, 0.065);
-  --chart-axis: #8A8A93;
-  --chart-line: #1F6F5B;
-  --chart-fill-top: rgba(31, 111, 91, 0.18);
-  --chart-fill-bot: rgba(31, 111, 91, 0.01);
-  --chart-target: #B45309;
-  --chart-pace: #2B6CB0;
-  --chart-pace-fill: rgba(43, 108, 176, 0.14);
-  --chart-bar: #1F6F5B;
-  --chart-bar-muted: #D8D4C9;
-  --chart-bar-over: #C2410C;
-  --chart-slot-1: #1F6F5B;
-  --chart-slot-2: #3B8271;
-  --chart-slot-3: #8C6D46;
-  --chart-slot-4: #B8A992;
+  --chart-grid: rgba(14, 116, 144, 0.08);
+  --chart-axis: #7B8FA6;
+  --chart-line: #06B6D4;
+  --chart-fill-top: rgba(6, 182, 212, 0.24);
+  --chart-fill-bot: rgba(16, 185, 129, 0.01);
+  --chart-target: #F97316;
+  --chart-pace: #0284C7;
+  --chart-pace-fill: rgba(14, 165, 233, 0.20);
+  --chart-bar: #10B981;
+  --chart-bar-muted: #CBDCEB;
+  --chart-bar-over: #F97316;
+  --chart-slot-1: #06B6D4;
+  --chart-slot-2: #10B981;
+  --chart-slot-3: #F59E0B;
+  --chart-slot-4: #8B5CF6;
 
-  --toast-bg: rgba(255, 255, 255, 0.98);
-  --toast-fg: #18181B;
-  --toast-border: rgba(24, 24, 27, 0.10);
-  --toast-shadow: 0 12px 34px rgba(24, 24, 27, 0.11), 0 2px 8px rgba(24, 24, 27, 0.05);
-  --toast-accent: #1F6F5B;
+  --toast-bg: rgba(255, 255, 255, 0.96);
+  --toast-fg: #0F172A;
+  --toast-border: rgba(14, 165, 233, 0.18);
+  --toast-shadow: 0 14px 36px rgba(14, 116, 144, 0.15), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --toast-accent: #0891B2;
 }
 
-/* ===== 方案 C：静谧深空暗黑（Obsidian） ===== */
+/* ==========================================================================
+   2. 晨露薄荷（mint）：森系活氧清透白昼
+   ========================================================================== */
+:root[data-theme="mint"] {
+  color-scheme: light;
+  --bg-canvas: #EFFAF5;
+  --bg-canvas-grad:
+    radial-gradient(880px circle at 14% -5%, rgba(16, 185, 129, 0.15), transparent 55%),
+    radial-gradient(760px circle at 88% 8%, rgba(132, 204, 22, 0.11), transparent 52%),
+    linear-gradient(180deg, #F3FCF8 0%, #EAF7F1 100%);
+  --bg-sidebar: rgba(255, 255, 255, 0.74);
+  --bg-surface: rgba(255, 255, 255, 0.90);
+  --bg-surface-2: rgba(236, 253, 245, 0.72);
+  --bg-subtle: rgba(209, 244, 229, 0.65);
+  --bg-hover: rgba(16, 185, 129, 0.075);
+  --bg-overlay: rgba(6, 44, 34, 0.24);
+
+  --border: rgba(16, 120, 88, 0.10);
+  --border-strong: rgba(16, 120, 88, 0.20);
+  --border-focus: #10B981;
+
+  --text-1: #0F231C;
+  --text-2: #3F5D52;
+  --text-3: #7A978C;
+
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-grad: linear-gradient(135deg, #10B981 0%, #34D399 100%);
+  --accent-shadow: 0 6px 18px rgba(16, 185, 129, 0.25), 0 1px 2px rgba(16, 185, 129, 0.16);
+  --accent-fg: #FFFFFF;
+  --accent-soft: rgba(16, 185, 129, 0.11);
+  --accent-soft-2: rgba(16, 185, 129, 0.19);
+
+  --success: #059669;
+  --success-soft: rgba(16, 185, 129, 0.12);
+  --warn: #D97706;
+  --warn-soft: rgba(245, 158, 11, 0.12);
+  --danger: #E11D48;
+  --danger-soft: rgba(225, 29, 72, 0.11);
+  --info: #0284C7;
+  --info-soft: rgba(14, 165, 233, 0.12);
+
+  --shadow-card: 0 4px 20px rgba(16, 120, 88, 0.055), 0 1px 2px rgba(15, 35, 28, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --shadow-card-hover: 0 10px 28px rgba(16, 120, 88, 0.10), inset 0 1px 0 #FFFFFF;
+  --shadow-pop: 0 22px 54px rgba(15, 35, 28, 0.15), 0 2px 8px rgba(16, 120, 88, 0.08);
+  --shadow-thumb: 0 2px 6px rgba(16, 120, 88, 0.13);
+
+  --chart-grid: rgba(16, 120, 88, 0.075);
+  --chart-axis: #7A978C;
+  --chart-line: #10B981;
+  --chart-fill-top: rgba(16, 185, 129, 0.23);
+  --chart-fill-bot: rgba(16, 185, 129, 0.01);
+  --chart-target: #EA580C;
+  --chart-pace: #0EA5E9;
+  --chart-pace-fill: rgba(14, 165, 233, 0.18);
+  --chart-bar: #10B981;
+  --chart-bar-muted: #CBE4D8;
+  --chart-bar-over: #F97316;
+  --chart-slot-1: #10B981;
+  --chart-slot-2: #06B6D4;
+  --chart-slot-3: #F59E0B;
+  --chart-slot-4: #A855F7;
+
+  --toast-bg: rgba(255, 255, 255, 0.97);
+  --toast-fg: #0F231C;
+  --toast-border: rgba(16, 185, 129, 0.18);
+  --toast-shadow: 0 14px 36px rgba(16, 120, 88, 0.14);
+  --toast-accent: #059669;
+}
+
+/* ==========================================================================
+   3. 暖阳西柚（sunrise）：日出晨跑元气白昼
+   ========================================================================== */
+:root[data-theme="sunrise"] {
+  color-scheme: light;
+  --bg-canvas: #FFF7F4;
+  --bg-canvas-grad:
+    radial-gradient(880px circle at 10% -6%, rgba(251, 113, 133, 0.14), transparent 54%),
+    radial-gradient(760px circle at 92% 4%, rgba(251, 146, 60, 0.16), transparent 54%),
+    linear-gradient(180deg, #FFFAF8 0%, #FEF2EC 100%);
+  --bg-sidebar: rgba(255, 255, 255, 0.76);
+  --bg-surface: rgba(255, 255, 255, 0.90);
+  --bg-surface-2: rgba(255, 245, 238, 0.78);
+  --bg-subtle: rgba(254, 229, 215, 0.64);
+  --bg-hover: rgba(249, 115, 22, 0.07);
+  --bg-overlay: rgba(45, 20, 14, 0.24);
+
+  --border: rgba(194, 65, 12, 0.10);
+  --border-strong: rgba(194, 65, 12, 0.20);
+  --border-focus: #F97316;
+
+  --text-1: #1F1715;
+  --text-2: #5C4B45;
+  --text-3: #96817A;
+
+  --accent: #F97316;
+  --accent-hover: #EA580C;
+  --accent-grad: linear-gradient(135deg, #FF5E3A 0%, #FB923C 100%);
+  --accent-shadow: 0 6px 18px rgba(249, 115, 22, 0.28), 0 1px 2px rgba(249, 115, 22, 0.18);
+  --accent-fg: #FFFFFF;
+  --accent-soft: rgba(249, 115, 22, 0.11);
+  --accent-soft-2: rgba(249, 115, 22, 0.19);
+
+  --success: #10B981;
+  --success-soft: rgba(16, 185, 129, 0.12);
+  --warn: #D97706;
+  --warn-soft: rgba(245, 158, 11, 0.13);
+  --danger: #E11D48;
+  --danger-soft: rgba(225, 29, 72, 0.11);
+  --info: #0284C7;
+  --info-soft: rgba(14, 165, 233, 0.12);
+
+  --shadow-card: 0 4px 20px rgba(194, 65, 12, 0.055), 0 1px 2px rgba(31, 23, 21, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --shadow-card-hover: 0 10px 28px rgba(249, 115, 22, 0.11), inset 0 1px 0 #FFFFFF;
+  --shadow-pop: 0 22px 54px rgba(31, 23, 21, 0.15), 0 2px 8px rgba(194, 65, 12, 0.08);
+  --shadow-thumb: 0 2px 6px rgba(194, 65, 12, 0.14);
+
+  --chart-grid: rgba(194, 65, 12, 0.075);
+  --chart-axis: #96817A;
+  --chart-line: #F97316;
+  --chart-fill-top: rgba(249, 115, 22, 0.22);
+  --chart-fill-bot: rgba(249, 115, 22, 0.01);
+  --chart-target: #0EA5E9;
+  --chart-pace: #EC4899;
+  --chart-pace-fill: rgba(236, 72, 153, 0.17);
+  --chart-bar: #F97316;
+  --chart-bar-muted: #EDD8CE;
+  --chart-bar-over: #E11D48;
+  --chart-slot-1: #FF5E3A;
+  --chart-slot-2: #F59E0B;
+  --chart-slot-3: #10B981;
+  --chart-slot-4: #8B5CF6;
+
+  --toast-bg: rgba(255, 255, 255, 0.97);
+  --toast-fg: #1F1715;
+  --toast-border: rgba(249, 115, 22, 0.20);
+  --toast-shadow: 0 14px 36px rgba(194, 65, 12, 0.14);
+  --toast-accent: #EA580C;
+}
+
+/* ==========================================================================
+   4. 极光深空（aurora）：小米健康×Whoop 炫彩霓虹活力暗黑
+   ========================================================================== */
+:root[data-theme="aurora"] {
+  color-scheme: dark;
+  --bg-canvas: #090E1A;
+  --bg-canvas-grad:
+    radial-gradient(860px circle at 14% -8%, rgba(34, 211, 238, 0.15), transparent 52%),
+    radial-gradient(760px circle at 88% 6%, rgba(139, 92, 246, 0.14), transparent 52%),
+    radial-gradient(620px circle at 50% 100%, rgba(16, 185, 129, 0.08), transparent 55%),
+    linear-gradient(180deg, #0A101F 0%, #070B14 100%);
+  --bg-sidebar: rgba(13, 20, 35, 0.84);
+  --bg-surface: rgba(18, 27, 46, 0.86);
+  --bg-surface-2: rgba(24, 36, 60, 0.78);
+  --bg-subtle: rgba(33, 48, 78, 0.72);
+  --bg-hover: rgba(56, 189, 248, 0.08);
+  --bg-overlay: rgba(2, 6, 16, 0.64);
+
+  --border: rgba(148, 163, 184, 0.13);
+  --border-strong: rgba(148, 163, 184, 0.25);
+  --border-focus: #22D3EE;
+
+  --text-1: #F1F5F9;
+  --text-2: #9FB1CA;
+  --text-3: #687B98;
+
+  --accent: #22D3EE;
+  --accent-hover: #06B6D4;
+  --accent-grad: linear-gradient(135deg, #22D3EE 0%, #34D399 100%);
+  --accent-shadow: 0 6px 20px rgba(34, 211, 238, 0.26);
+  --accent-fg: #04212B;
+  --accent-soft: rgba(34, 211, 238, 0.14);
+  --accent-soft-2: rgba(34, 211, 238, 0.24);
+
+  --success: #34D399;
+  --success-soft: rgba(52, 211, 153, 0.15);
+  --warn: #FB923C;
+  --warn-soft: rgba(251, 146, 60, 0.16);
+  --danger: #FB7185;
+  --danger-soft: rgba(251, 113, 133, 0.16);
+  --info: #38BDF8;
+  --info-soft: rgba(56, 189, 248, 0.16);
+
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 10px 28px rgba(0, 0, 0, 0.34);
+  --shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 36px rgba(0, 0, 0, 0.44);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 26px 68px rgba(0, 0, 0, 0.68);
+  --shadow-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.45);
+
+  --chart-grid: rgba(148, 163, 184, 0.085);
+  --chart-axis: #7084A2;
+  --chart-line: #22D3EE;
+  --chart-fill-top: rgba(34, 211, 238, 0.26);
+  --chart-fill-bot: rgba(52, 211, 153, 0.01);
+  --chart-target: #FB923C;
+  --chart-pace: #38BDF8;
+  --chart-pace-fill: rgba(56, 189, 248, 0.22);
+  --chart-bar: #34D399;
+  --chart-bar-muted: #24334E;
+  --chart-bar-over: #FB7185;
+  --chart-slot-1: #22D3EE;
+  --chart-slot-2: #34D399;
+  --chart-slot-3: #FBBF24;
+  --chart-slot-4: #C084FC;
+
+  --toast-bg: rgba(20, 31, 52, 0.96);
+  --toast-fg: #F1F5F9;
+  --toast-border: rgba(56, 189, 248, 0.22);
+  --toast-shadow: 0 16px 42px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --toast-accent: #22D3EE;
+}
+
+/* ==========================================================================
+   5. 静谧曜黑（obsidian）：经典极简深空暗黑（保留备选）
+   ========================================================================== */
 :root[data-theme="obsidian"] {
   color-scheme: dark;
   --bg-canvas: #0B0C0E;
+  --bg-canvas-grad: linear-gradient(180deg, #0D0F13 0%, #090A0C 100%);
   --bg-sidebar: #101216;
   --bg-surface: #15171C;
   --bg-surface-2: #191C22;
@@ -124,6 +348,8 @@
 
   --accent: #34D399;
   --accent-hover: #24B883;
+  --accent-grad: linear-gradient(135deg, #34D399 0%, #10B981 100%);
+  --accent-shadow: 0 4px 16px rgba(52, 211, 153, 0.20);
   --accent-fg: #05261C;
   --accent-soft: rgba(52, 211, 153, 0.13);
   --accent-soft-2: rgba(52, 211, 153, 0.22);

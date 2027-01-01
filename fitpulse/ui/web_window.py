@@ -8,21 +8,28 @@
 
 from __future__ import annotations
 
+import ctypes
+import logging
+import sys
 from collections.abc import Callable
+from ctypes import wintypes
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QStandardPaths, Qt, QUrl
+from PySide6.QtCore import QByteArray, QEvent, QFile, QIODevice, QObject, QStandardPaths, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import (
-    QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
+    QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineScript, QWebEngineSettings,
 )
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QFileDialog, QMainWindow
 
 from fitpulse.accounts import AccountManager
 from fitpulse.web.server import FitPulseWebServer
+
+_LOGGER = logging.getLogger(__name__)
 
 _DOWNLOAD_FILTERS = {
     ".xlsx": "Excel 工作簿 (*.xlsx)",
@@ -41,6 +48,151 @@ _APP_ICON_SVG = """
             stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 """
+
+_DESKTOP_SCRIPT = """
+(() => {
+    const transport = window.qt?.webChannelTransport;
+    if (!transport) return;
+    new QWebChannel(transport, ({ objects }) => {
+        const bridge = objects.fitpulseWindowBridge;
+        const root = document.documentElement;
+        const syncState = (maximized) => {
+            root.setAttribute("data-maximized", String(maximized));
+            window.dispatchEvent(new CustomEvent("fitpulse:window-state", { detail: { maximized } }));
+        };
+        window.fitpulseDesktop = {
+            minimize: () => bridge.minimize(),
+            toggleMaximize: () => bridge.toggleMaximize(),
+            close: () => bridge.closeWindow(),
+            startDrag: () => bridge.startDrag(),
+        };
+        root.setAttribute("data-desktop", "true");
+        bridge.maximizedChanged.connect(syncState);
+        bridge.isMaximized(syncState);
+    });
+})();
+"""
+
+
+class _WindowBridge(QObject):
+    maximizedChanged = Signal(bool)
+
+    def __init__(self, window: QMainWindow) -> None:
+        super().__init__(window)
+        self._window = window
+
+    @Slot()
+    def minimize(self) -> None:
+        self._window.showMinimized()
+
+    @Slot()
+    def toggleMaximize(self) -> None:
+        if self._window.isMaximized():
+            self._window.showNormal()
+        else:
+            self._window.showMaximized()
+
+    @Slot()
+    def closeWindow(self) -> None:
+        self._window.close()
+
+    @Slot()
+    def startDrag(self) -> None:
+        handle = self._window.windowHandle()
+        move = getattr(handle, "startSystemMove", None)
+        if move is not None:
+            try:
+                move()
+            except RuntimeError:
+                _LOGGER.debug("Could not start native window move", exc_info=True)
+
+    @Slot(result=bool)
+    def isMaximized(self) -> bool:
+        return self._window.isMaximized()
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
+    ]
+
+
+class _WindowsFrame:
+    WM_NCCALCSIZE = 0x0083
+    WM_NCHITTEST = 0x0084
+    GWL_STYLE = -16
+    NATIVE_STYLES = 0x00CF0000  # WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+    FRAME_CHANGED = 0x0037  # SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE
+    HIT_LEFT, HIT_RIGHT, HIT_TOP, HIT_TOP_LEFT, HIT_TOP_RIGHT = 10, 11, 12, 13, 14
+    HIT_BOTTOM, HIT_BOTTOM_LEFT, HIT_BOTTOM_RIGHT = 15, 16, 17
+    RESIZE_BORDER = 6
+
+    def __init__(self) -> None:
+        self.user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd, rect = wintypes.HWND, ctypes.POINTER(wintypes.RECT)
+        signatures = (
+            ("GetWindowLongW", wintypes.LONG, (hwnd, ctypes.c_int)),
+            ("SetWindowLongW", wintypes.LONG, (hwnd, ctypes.c_int, wintypes.LONG)),
+            ("SetWindowPos", wintypes.BOOL, (hwnd, hwnd, *(ctypes.c_int,) * 4, wintypes.UINT)),
+            ("IsZoomed", wintypes.BOOL, (hwnd,)),
+            ("IsIconic", wintypes.BOOL, (hwnd,)),
+            ("GetWindowRect", wintypes.BOOL, (hwnd, rect)),
+            ("MonitorFromRect", wintypes.HMONITOR, (rect, wintypes.DWORD)),
+            ("GetMonitorInfoW", wintypes.BOOL, (wintypes.HMONITOR, ctypes.POINTER(_MonitorInfo))),
+        )
+        for name, result, arguments in signatures:
+            function = getattr(self.user32, name)
+            function.restype = result
+            function.argtypes = arguments
+
+    def enable(self, hwnd: int) -> None:
+        style = self.user32.GetWindowLongW(hwnd, self.GWL_STYLE)
+        ctypes.set_last_error(0)
+        previous = self.user32.SetWindowLongW(hwnd, self.GWL_STYLE, style | self.NATIVE_STYLES)
+        if not previous and ctypes.get_last_error():
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not self.user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, self.FRAME_CHANGED):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def handle(self, msg: wintypes.MSG) -> int | None:
+        if msg.message == self.WM_NCCALCSIZE and msg.wParam and msg.lParam:
+            if self.user32.IsZoomed(msg.hWnd):
+                # NCCALCSIZE_PARAMS begins with rgrc[0], the proposed client rectangle.
+                bounds = wintypes.RECT.from_address(msg.lParam)
+                monitor = self.user32.MonitorFromRect(ctypes.byref(bounds), 2)  # MONITOR_DEFAULTTONEAREST
+                info = _MonitorInfo(cbSize=ctypes.sizeof(_MonitorInfo))
+                if monitor and self.user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                    bounds.left, bounds.top = info.rcWork.left, info.rcWork.top
+                    bounds.right, bounds.bottom = info.rcWork.right, info.rcWork.bottom
+            return 0
+        if msg.message == self.WM_NCHITTEST:
+            return self._resize_hit(msg)
+        return None
+
+    def _resize_hit(self, msg: wintypes.MSG) -> int | None:
+        if self.user32.IsZoomed(msg.hWnd) or self.user32.IsIconic(msg.hWnd):
+            return None
+        bounds = wintypes.RECT()
+        if not self.user32.GetWindowRect(msg.hWnd, ctypes.byref(bounds)):
+            return None
+        # LPARAM contains signed screen coordinates, including on monitors left of the primary.
+        x = ctypes.c_short(msg.lParam & 0xFFFF).value
+        y = ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value
+        if not (bounds.left <= x < bounds.right and bounds.top <= y < bounds.bottom):
+            return None
+        border = self.RESIZE_BORDER
+        left = x < bounds.left + border
+        right = x >= bounds.right - border
+        if y < bounds.top + border:
+            return self.HIT_TOP_LEFT if left else self.HIT_TOP_RIGHT if right else self.HIT_TOP
+        if y >= bounds.bottom - border:
+            return self.HIT_BOTTOM_LEFT if left else self.HIT_BOTTOM_RIGHT if right else self.HIT_BOTTOM
+        if left:
+            return self.HIT_LEFT
+        if right:
+            return self.HIT_RIGHT
+        return None
 
 
 def _build_app_icon() -> QIcon:
@@ -67,7 +219,14 @@ class WebMainWindow(QMainWindow):
         today_fn: Callable[[], date] = date.today,
         port: int = 0,
     ) -> None:
-        super().__init__()
+        flags = Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
+        if sys.platform == "win32":
+            flags |= (
+                Qt.WindowType.WindowSystemMenuHint | Qt.WindowType.WindowMinimizeButtonHint
+                | Qt.WindowType.WindowMaximizeButtonHint
+            )
+        super().__init__(flags=flags)
+        self._windows_frame = None
         self._accounts = account_manager or AccountManager()
         self._server = FitPulseWebServer(
             self._accounts,
@@ -93,6 +252,8 @@ class WebMainWindow(QMainWindow):
 
         self._page = QWebEnginePage(self._profile, self)
         self._page.setBackgroundColor(QColor("#F6F5F0"))
+        self._window_bridge = _WindowBridge(self)
+        self._install_window_channel()
 
         self._view = QWebEngineView(self)
         self._view.setPage(self._page)
@@ -103,7 +264,54 @@ class WebMainWindow(QMainWindow):
         settings.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
 
         self.setCentralWidget(self._view)
+        if sys.platform == "win32":
+            try:
+                self._windows_frame = _WindowsFrame()
+                self._windows_frame.enable(int(self.winId()))
+            except (OSError, ValueError, TypeError, AttributeError):
+                _LOGGER.warning("Could not configure the native window frame", exc_info=True)
         self._view.load(QUrl(self._url))
+
+    def _install_window_channel(self) -> None:
+        resource = QFile(":/qtwebchannel/qwebchannel.js")
+        if not resource.open(QIODevice.OpenModeFlag.ReadOnly):
+            raise RuntimeError(resource.errorString())
+        try:
+            source = bytes(resource.readAll()).decode("utf-8")
+        finally:
+            resource.close()
+
+        self._window_channel = QWebChannel(self._page)
+        self._window_channel.registerObject("fitpulseWindowBridge", self._window_bridge)
+        world = QWebEngineScript.ScriptWorldId.MainWorld
+        self._page.setWebChannel(self._window_channel, world)
+
+        script = QWebEngineScript()
+        script.setName("fitpulse-desktop")
+        script.setWorldId(world)
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+        script.setRunsOnSubFrames(False)
+        script.setSourceCode(source + "\n" + _DESKTOP_SCRIPT)
+        self._page.scripts().insert(script)
+
+    def nativeEvent(self, event_type, message):  # noqa: N802
+        frame = getattr(self, "_windows_frame", None)
+        if frame is not None and event_type == b"windows_generic_MSG":
+            try:
+                address = int(message)
+                if address:
+                    result = frame.handle(wintypes.MSG.from_address(address))
+                    if result is not None:
+                        return True, result
+            except Exception:
+                _LOGGER.debug("Could not handle the native window message", exc_info=True)
+        return False, 0
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().changeEvent(event)
+        bridge = getattr(self, "_window_bridge", None)
+        if bridge is not None and event.type() == QEvent.Type.WindowStateChange:
+            bridge.maximizedChanged.emit(self.isMaximized())
 
     def _handle_download(self, download: QWebEngineDownloadRequest) -> None:
         directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)

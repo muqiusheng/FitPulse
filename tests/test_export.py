@@ -27,8 +27,8 @@ from scripts import create_desktop_shortcut as shortcut
 
 TODAY = date(2026, 6, 15)
 ODD_FOOD = "=1+1 <茶&咖啡> _x0041_"
-SHEET_NAMES = ("档案与目标", "运动记录", "饮食记录", "体重记录", "统计分析汇总")
-CSV_FILES = ("profile_goals.csv", "workouts.csv", "meals.csv", "weights.csv", "analytics_summary.csv")
+SHEET_NAMES = ("档案与目标", "运动记录", "饮食记录", "体重记录", "统计分析汇总", "健康摘要")
+CSV_FILES = ("profile_goals.csv", "workouts.csv", "meals.csv", "weights.csv", "analytics_summary.csv", "health_summary.csv")
 WORKOUT_HEADERS = ("编号", "日期", "运动类型", "时长（分钟）", "距离（km）", "消耗（kcal）")
 MEAL_HEADERS = ("编号", "日期", "餐次", "食物名称", "数量", "单位", "热量（kcal）")
 WEIGHT_HEADERS = ("日期", "体重（kg）")
@@ -91,7 +91,7 @@ def test_xlsx_ooxml_structure_and_localized_values(account_data):
             "xl/_rels/workbook.xml.rels", "xl/styles.xml"} <= parts.keys()
     workbook = parts["xl/workbook.xml"]
     assert tuple(e.attrib["name"] for e in workbook.findall("m:sheets/m:sheet", NS)) == SHEET_NAMES
-    sheets = [parts[f"xl/worksheets/sheet{i}.xml"] for i in range(1, 6)]
+    sheets = [parts[f"xl/worksheets/sheet{i}.xml"] for i in range(1, len(SHEET_NAMES) + 1)]
     assert all(sheet.tag == f"{{{NS['m']}}}worksheet" for sheet in sheets)
     for sheet, columns, count in zip(
         sheets[1:4], (WORKOUT_HEADERS, MEAL_HEADERS, WEIGHT_HEADERS), (1, 1, 2),
@@ -130,7 +130,8 @@ def test_json_maintains_machine_keys(account_data):
     db, account, populated = account_data
     payload = build_export(db, account, "json", today=TODAY)
     data = json.loads(payload.data)
-    assert set(data) == {"meta", "profile", "goals", "workouts", "meals", "weights", "analytics"}
+    assert set(data) == {"meta", "profile", "goals", "workouts", "meals", "weights", "analytics", "health_summary"}
+    assert data["health_summary"] == data["analytics"]["health_summary"]
     assert data["meta"]["account_id"] == "new_user"
     assert data["meta"]["format_version"] == 1
     assert len(data["workouts"]) == len(data["meals"]) == populated
@@ -196,6 +197,7 @@ def post_json(base, route, payload):
 @pytest.mark.parametrize(("query", "media_type", "extension"), [
     ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
     ("csv&modules=workouts", "text/csv; charset=utf-8", "csv"),
+    ("csv&modules=summary", "text/csv; charset=utf-8", "csv"),
     ("csv", "application/zip", "zip"),
     ("json", "application/json; charset=utf-8", "json"),
     ("txt", "text/plain; charset=utf-8", "txt"),
@@ -222,6 +224,7 @@ def test_http_export_meta_and_save(export_server):
     assert meta["account_name"] == "林然"
     assert set(meta["formats"]) == {"xlsx", "csv", "json", "txt", "sqlite"}
     assert Path(meta["default_dir"]) == directory.resolve()
+    assert meta["modules"] == ["profile", "workouts", "meals", "weights", "analytics", "summary"]
     assert meta["record_counts"]["has_profile"] is True
     assert meta["record_counts"]["workouts"] > 0
     options = {"format": "json", "modules": ["workouts"], "start": TODAY.isoformat(),
@@ -350,3 +353,50 @@ def test_shortcut_interpreter_probe_uses_order_and_checks_import(tmp_path, monke
     assert [call.args[0] for call in probe.call_args_list] == [
         [str(exe), "-c", "import PySide6"] for exe in (current, local, other)
     ]
+
+
+@pytest.mark.parametrize("fmt", ["txt", "xlsx", "csv", "json"])
+def test_health_summary_can_be_exported_on_its_own(account_data, fmt):
+    db, account, populated = account_data
+    service = FitPulseService(db, today_fn=lambda: TODAY)
+    start = TODAY - timedelta(days=6)
+    expected = service.get_health_summary(start, TODAY)
+    payload = build_export(db, account, fmt, today=TODAY, start=start, end=TODAY, modules=["summary"])
+    assert payload.filename.endswith(f".{fmt}")
+    assert payload.record_counts == {"summary": expected["total_changes"]}
+    headers = ["维度", "状态", "变化结论", "前期均值", "近期均值", "变化幅度", "单位"]
+    if fmt == "json":
+        data = json.loads(payload.data)
+        assert set(data) == {"meta", "health_summary"}
+        assert data["health_summary"] == expected
+    elif fmt == "csv":
+        rows = csv_rows(payload.data)
+        assert rows[0] == headers
+        assert [row[0] for row in rows[1:4]] == ["统计区间", "变化统计", "综合状态总结"]
+        assert rows[3][2] == expected["ai_summary"]
+        assert [row[:3] for row in rows[4:]] == [
+            [item["category"], item["status_label"], item["headline"]] for item in expected["items"]
+        ]
+    elif fmt == "xlsx":
+        with ZipFile(io.BytesIO(payload.data)) as archive:
+            assert archive.testzip() is None
+            workbook = ET.fromstring(archive.read("xl/workbook.xml"))
+            assert [sheet.attrib["name"] for sheet in workbook.findall("m:sheets/m:sheet", NS)] == ["健康摘要"]
+            sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+        rows = sheet.findall("m:sheetData/m:row", NS)
+        assert [cell.text for cell in rows[0].findall("m:c/m:is/m:t", NS)] == headers
+        assert rows[3].findtext("m:c[@r='C4']/m:is/m:t", namespaces=NS) == expected["ai_summary"]
+        assert [row.findtext("m:c/m:is/m:t", namespaces=NS) for row in rows[4:]] == [
+            item["category"] for item in expected["items"]
+        ]
+        if populated:
+            assert rows[4].find("m:c[@t='n']/m:v", NS) is not None
+    else:
+        report = payload.data.decode("utf-8")
+        assert "【健康摘要】" in report
+        assert all(f"【{section}】" not in report for section in SHEET_NAMES[:-1])
+        assert f"{expected['attention_count']} 项要留意，{expected['good_count']} 项还不错" in report
+        assert expected["ai_summary"] in report
+        assert all(item["headline"] in report for item in expected["items"])
+        if populated:
+            assert expected["recent_label"] in report

@@ -1,9 +1,9 @@
 /**
  * 概览页（Home）：
- * - 个性化问候 + 日期 + 目标距离摘要
- * - 3 张高质感 KPI 卡（今日热量 / 本周训练 / 当前体重与目标进度）
- * - 原地快速记一笔（滑出抽屉，不跳页打断心流）
- * - 7 天 / 30 天交互式平滑体重趋势图 + 今日记录流（支持一键快记与悬停删除撤销）
+ * - 第一主视觉（C 位）：4 维多维健康活力评估（4 圈精密放射刻度同心活力环 + 2×2 四大核心指标 + 代谢参考）
+ * - 超紧凑 6 栏近 30 天汇总横条
+ * - 今日 3 项实时进度 KPI 卡（今日热量 / 本周训练 / 当前体重与目标）
+ * - 7 天 / 30 天平滑体重趋势图 + 今日饮食速记 + 近期运动动态
  * - 空白新账号专属温柔引导卡片
  */
 
@@ -16,9 +16,14 @@ import {
   escapeHtml,
   fmtKg,
   fmtNum,
+  fmtPace,
   getTimeGreeting,
 } from "../api.js";
-import { renderWeightChart } from "../charts.js";
+import {
+  getVitalityStyle,
+  renderConcentricActivityRings,
+  renderWeightChart,
+} from "../charts.js";
 import {
   createSegmented,
   openQuickLogDrawer,
@@ -27,10 +32,33 @@ import {
 } from "../components.js";
 import { icon } from "../icons.js";
 
+function fmtSigned(val, suffix = "", digits = 1) {
+  if (val === null || val === undefined) return "—";
+  const num = Number(val);
+  const sign = num > 0 ? "+" : "";
+  return `${sign}${num.toFixed(digits)}${suffix}`;
+}
+
 export async function renderHomePage(root, app) {
   const data = await api.getOverview();
   const { account, profile, progress, today, week_summary: weekSum } = data;
   const goals = progress.goals;
+
+  const vitality = data.vitality || {};
+  const health = vitality.health_score || { total: 0, grade: "待建档", dimensions: [], insights: [] };
+  const meta = vitality.metabolism || {};
+  const vSum = vitality.summary || {};
+  // 只取最重要的 4 个维度（后端已返回 4 维，前端再做兜底限制）
+  const topDims = (health.dimensions || []).slice(0, 4);
+
+  const dirLabelMap = { lose: "减脂", gain: "增肌", maintain: "维持", unknown: "待建档" };
+  const dirLabel = dirLabelMap[meta.goal_direction] || "待建档";
+  let predictBadge = "";
+  if (vSum.projected_goal_days === 0) {
+    predictBadge = `<span class="pill pill-accent">已达成目标体重</span>`;
+  } else if (vSum.projected_goal_days > 0 && vSum.projected_goal_date) {
+    predictBadge = `<span class="pill pill-info num">预计 ${vSum.projected_goal_date} 达标（约 ${vSum.projected_goal_days} 天）</span>`;
+  }
 
   // KPI 1: 今日热量
   const intake = progress.intake_kcal;
@@ -97,14 +125,18 @@ export async function renderHomePage(root, app) {
     weightFoot = `${latest.day} · ${bmiPart}${targetPart}`;
   }
 
-  // 快速饮食芯片（优先用户最近常吃）
   const quickFoods =
     data.recent_foods && data.recent_foods.length >= 3
       ? data.recent_foods.slice(0, 4)
       : COMMON_FOOD_PRESETS.slice(0, 4);
 
+  const weightDeltaTxt =
+    vSum.weight_delta !== null && vSum.weight_delta !== undefined
+      ? fmtSigned(vSum.weight_delta, " kg", 1)
+      : "—";
+
   root.innerHTML = `
-    <div class="page-enter" style="display:flex;flex-direction:column;gap:20px;">
+    <div class="page-enter" style="display:flex;flex-direction:column;gap:18px;">
       <header class="page-header">
         <div>
           <h1 class="page-title">${getTimeGreeting()}，${escapeHtml(account.name)}</h1>
@@ -134,6 +166,112 @@ export async function renderHomePage(root, app) {
           : ""
       }
 
+      <!-- 4 维多维健康活力评估（概览首屏 C 位，4 圈精密放射刻度圆环 + 2×2 四项核心指标） -->
+      <section class="card vitality-hero-card">
+        <div class="card-head" style="margin-bottom:0;">
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon">${icon("heartPulse", 15)}</span>
+            <span>多维健康活力评估</span>
+          </h2>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${predictBadge}
+            <span class="pill ${health.total >= 70 ? "pill-accent" : health.total >= 50 ? "pill-info" : "pill-warn"} num">
+              近 30 天 · ${health.total} 分 · ${escapeHtml(health.grade)}
+            </span>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnGoAnalytics">健康摘要 →</button>
+          </div>
+        </div>
+
+        <div class="vitality-main-grid">
+          <div class="vitality-ring-stage" id="homeVitalityRings"></div>
+
+          <div class="vitality-dims-panel">
+            <div class="vitality-dim-grid" id="homeDimTiles">
+              ${topDims
+                .map((d, idx) => {
+                  const st = getVitalityStyle(d, idx);
+                  return `
+                  <div class="vitality-dim-tile" data-dim-idx="${idx}" style="--ring-color:${st.solid};" title="${escapeHtml(d.detail)}">
+                    <div class="vitality-dim-head">
+                      <span class="vitality-dim-name">
+                        <span class="vitality-dim-dot" style="background:linear-gradient(135deg,${st.from},${st.to});">${icon(st.icon, 12)}</span>
+                        <span>${escapeHtml(d.label)}</span>
+                      </span>
+                    </div>
+                    <div class="vitality-dim-val-row num">
+                      <span class="vitality-dim-num">${d.score}</span>
+                      <span class="vitality-dim-max">/ 100</span>
+                    </div>
+                    <div class="progress-track" style="height:4px;">
+                      <div class="progress-fill" style="width:${d.score}%;background:linear-gradient(90deg,${st.from},${st.to});"></div>
+                    </div>
+                    <div class="vitality-dim-detail">${escapeHtml(d.detail)}</div>
+                  </div>`;
+                })
+                .join("")}
+            </div>
+
+            <div class="vitality-meta-bar num">
+              <div class="vitality-meta-items">
+                <span class="vitality-meta-kv"><span class="subtle">基础代谢 BMR</span><strong>${meta.bmr_est ? `${fmtNum(meta.bmr_est)} kcal` : "—"}</strong></span>
+                <span class="vitality-meta-kv"><span class="subtle">日均总耗 TDEE</span><strong>${meta.tdee_est ? `${fmtNum(meta.tdee_est)} kcal` : "—"}</strong></span>
+                <span class="vitality-meta-kv"><span class="subtle">建议日摄入</span><strong style="color:var(--accent);">${
+                  meta.suggested_kcal_min && meta.suggested_kcal_max
+                    ? `${fmtNum(meta.suggested_kcal_min)}–${fmtNum(meta.suggested_kcal_max)} kcal`
+                    : "—"
+                }</strong></span>
+              </div>
+              <span class="pill pill-muted">${escapeHtml(dirLabel)}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 近 30 天紧凑一体化 6 栏汇总横条 -->
+      <section class="card compact-kpi-strip num">
+        <div class="compact-kpi-item">
+          <span class="compact-kpi-lbl">近 30 天活跃率</span>
+          <span class="compact-kpi-val">${Number(vSum.active_pct || 0).toFixed(1)}<span class="compact-kpi-unit">%</span></span>
+          <span class="compact-kpi-sub">${vSum.active_count || 0}/${vSum.total_days || 30} 天 · 连击 ${fmtNum(vSum.current_streak || 0)} 天</span>
+        </div>
+        <div class="compact-kpi-item">
+          <span class="compact-kpi-lbl">累计运动时长</span>
+          <span class="compact-kpi-val">${fmtNum(vSum.total_minutes || 0)}<span class="compact-kpi-unit">分</span></span>
+          <span class="compact-kpi-sub">共 ${fmtNum(vSum.total_workouts || 0)} 次 · 日均 ${vSum.avg_daily_minutes ?? 0} 分</span>
+        </div>
+        <div class="compact-kpi-item">
+          <span class="compact-kpi-lbl">累计运动消耗</span>
+          <span class="compact-kpi-val">${fmtNum(vSum.total_burn_kcal || 0)}<span class="compact-kpi-unit">kcal</span></span>
+          <span class="compact-kpi-sub">次均 ${fmtNum(Math.round(vSum.avg_workout_kcal || 0))} kcal</span>
+        </div>
+        <div class="compact-kpi-item">
+          <span class="compact-kpi-lbl">累计里程与均速</span>
+          <span class="compact-kpi-val">${Number(vSum.total_km || 0).toFixed(1)}<span class="compact-kpi-unit">km</span></span>
+          <span class="compact-kpi-sub">${vSum.avg_pace ? `跑步均速 ${fmtPace(vSum.avg_pace)}` : "暂无跑步配速"}</span>
+        </div>
+        <div class="compact-kpi-item">
+          <span class="compact-kpi-lbl">日均饮食与净值</span>
+          <span class="compact-kpi-val">${vSum.avg_intake_kcal !== null && vSum.avg_intake_kcal !== undefined ? fmtNum(vSum.avg_intake_kcal) : "—"}<span class="compact-kpi-unit">kcal</span></span>
+          <span class="compact-kpi-sub">${
+            vSum.calorie_goal_hit_pct !== null && vSum.calorie_goal_hit_pct !== undefined
+              ? `达标 ${vSum.calorie_goal_hit_pct.toFixed(0)}% · 净值 ${vSum.avg_net_kcal !== null ? fmtNum(vSum.avg_net_kcal) : "—"}`
+              : `共记 ${vSum.recorded_meal_days || 0} 天饮食`
+          }</span>
+        </div>
+        <div class="compact-kpi-item">
+          <span class="compact-kpi-lbl">近 30 天体重变化</span>
+          <span class="compact-kpi-val">${weightDeltaTxt}</span>
+          <span class="compact-kpi-sub">${
+            vSum.weight_weekly_rate !== null && vSum.weight_weekly_rate !== undefined
+              ? `周均 ${fmtSigned(vSum.weight_weekly_rate, " kg", 2)}`
+              : vSum.weight_count
+                ? `测重 ${vSum.weight_count} 次`
+                : "暂无测重"
+          }</span>
+        </div>
+      </section>
+
+      <!-- 今日 3 项实时进度卡 -->
       <section class="grid-3">
         <article class="card card-interactive kpi-card" data-jump="meals">
           <div class="kpi-top">
@@ -235,9 +373,36 @@ export async function renderHomePage(root, app) {
     </div>
   `;
 
+  // 4 圈多维活力环 + 2×2 卡片双向悬停联动
+  const dimTiles = Array.from(root.querySelectorAll("#homeDimTiles [data-dim-idx]"));
+  const syncTiles = (idx) => {
+    dimTiles.forEach((tile, i) => tile.classList.toggle("active", i === idx));
+  };
+  const ringsCtrl = renderConcentricActivityRings(
+    root.querySelector("#homeVitalityRings"),
+    topDims,
+    health.total,
+    health.grade,
+    { onHover: syncTiles }
+  );
+  dimTiles.forEach((tile) => {
+    const idx = Number(tile.dataset.dimIdx);
+    tile.addEventListener("mouseenter", () => {
+      syncTiles(idx);
+      ringsCtrl.highlight(idx);
+    });
+    tile.addEventListener("mouseleave", () => {
+      syncTiles(-1);
+      ringsCtrl.highlight(-1);
+    });
+  });
+
   // 快捷按钮绑定
   root.querySelector("#btnHomeTimer")?.addEventListener("click", () =>
     openWorkoutTimerModal(app)
+  );
+  root.querySelector("#btnGoAnalytics")?.addEventListener("click", () =>
+    app.navigate("analytics")
   );
   root.querySelector("#btnQuickWeight")?.addEventListener("click", () =>
     openQuickLogDrawer(app, { tab: "weight", recentFoods: data.recent_foods })

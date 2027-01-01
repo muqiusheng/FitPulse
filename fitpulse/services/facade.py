@@ -104,5 +104,11 @@ class FitPulseService:
     def active_days(self, start: date, end: date) -> list[date]:
         return self.analytics.active_days(start, end)
 
+    def get_honors(self) -> dict[str, Any]:
+        return self.analytics.get_honors()
+
     def deep_analyze(self, start: date, end: date) -> dict[str, Any]:
         return self.analytics.deep_analyze(start, end)
+
+    def get_health_summary(self, start: date, end: date) -> dict[str, Any]:
+        return self.analytics.get_health_summary(start, end)

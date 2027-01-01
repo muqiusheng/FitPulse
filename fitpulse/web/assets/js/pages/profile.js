@@ -6,7 +6,7 @@
  * - 外观主题与本地测试账号快捷入口
  */
 
-import { api, bmiCategory, escapeHtml, fmtKg, fmtNum } from "../api.js";
+import { api, bmiCategory, escapeHtml, fmtKg, fmtNum, fmtPace } from "../api.js";
 import { openAccountModal, openConfirm, openExportModal, showToast } from "../components.js";
 import { icon } from "../icons.js";
 
@@ -16,6 +16,9 @@ export async function renderProfilePage(root, app) {
     api.getExportMeta().catch(() => null),
   ]);
   const { profile, has_weights: hasWeights, goals, progress } = data;
+  const pr = data.personal_records || {};
+  const badges = data.achievements || [];
+  const unlockedCount = badges.filter((b) => b.unlocked).length;
   const bmi = profile?.bmi ?? null;
   const bmiInfo = bmiCategory(bmi);
   const needInitWeight = !profile && !hasWeights;
@@ -199,6 +202,91 @@ export async function renderProfilePage(root, app) {
         </article>
       </section>
 
+      <!-- 个人最佳纪录（PR）与健身成就徽章墙 -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon warn">${icon("trophy", 15)}</span>
+            <span>个人最佳纪录与成就徽章</span>
+          </h2>
+          <span class="pill pill-accent num">已解锁 ${unlockedCount} / ${badges.length} · 历史累计 ${fmtNum(pr.all_time_workouts || 0)} 次训练</span>
+        </div>
+
+        <div class="pr-strip">
+          <div class="pr-card">
+            <span class="pr-lbl">${icon("gauge", 13)} 最快跑步配速</span>
+            <span class="pr-val num">${pr.fastest_pace ? fmtPace(pr.fastest_pace.pace) : "—"}</span>
+            <span class="pr-meta num">${pr.fastest_pace ? pr.fastest_pace.day : "待解锁"}</span>
+          </div>
+          <div class="pr-card">
+            <span class="pr-lbl">${icon("route", 13)} 单次最远里程</span>
+            <span class="pr-val num">${pr.longest_distance ? `${pr.longest_distance.km.toFixed(1)} km` : "—"}</span>
+            <span class="pr-meta num">${pr.longest_distance ? `${pr.longest_distance.kind_label} · ${pr.longest_distance.day}` : "待解锁"}</span>
+          </div>
+          <div class="pr-card">
+            <span class="pr-lbl">${icon("timer", 13)} 单次最长时长</span>
+            <span class="pr-val num">${pr.longest_duration ? `${pr.longest_duration.minutes} 分钟` : "—"}</span>
+            <span class="pr-meta num">${pr.longest_duration ? `${pr.longest_duration.kind_label} · ${pr.longest_duration.day}` : "待解锁"}</span>
+          </div>
+          <div class="pr-card">
+            <span class="pr-lbl">${icon("flame", 13)} 单次最高消耗</span>
+            <span class="pr-val num">${pr.highest_burn ? `${fmtNum(pr.highest_burn.kcal)} kcal` : "—"}</span>
+            <span class="pr-meta num">${pr.highest_burn ? `${pr.highest_burn.kind_label} · ${pr.highest_burn.day}` : "待解锁"}</span>
+          </div>
+        </div>
+
+        <div class="badge-grid">
+          ${badges
+            .map(
+              (b) => `
+              <div class="badge-card ${b.unlocked ? "unlocked" : ""}">
+                <div class="badge-top">
+                  <span class="badge-icon">${icon(b.icon || "award", 16)}</span>
+                  <span class="pill ${b.unlocked ? "pill-accent" : "pill-muted"} num">${b.unlocked ? "已达成" : `${b.progress_pct}%`}</span>
+                </div>
+                <div>
+                  <div class="badge-name">${escapeHtml(b.title)}</div>
+                  <div class="badge-desc">${escapeHtml(b.desc)}</div>
+                </div>
+                <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width:${b.progress_pct}%;"></div>
+                  </div>
+                  <div class="badge-prog-meta num">
+                    <span>${escapeHtml(b.current_label)}</span>
+                    <span>${escapeHtml(b.target_label)}</span>
+                  </div>
+                </div>
+              </div>`
+            )
+            .join("")}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title card-title-row">
+            <span class="card-title-icon info">${icon("sun", 15)}</span>
+            <span>界面主题风格（5 套可选）</span>
+          </h2>
+          <span class="pill pill-accent" id="profileThemeTag">${escapeHtml((app.themes || []).find((t) => t.id === app.theme)?.name || "晴空冰川")}</span>
+        </div>
+        <div class="export-format-grid" id="profileThemeGrid">
+          ${(app.themes || [])
+            .map(
+              (t) => `
+              <button type="button" class="export-fmt-btn ${t.id === app.theme ? "active" : ""}" data-profile-theme="${t.id}" style="padding:12px 8px;">
+                <span style="width:36px;height:20px;border-radius:999px;background:${t.swatchBg};display:inline-grid;place-items:center;border:1px solid var(--border-strong);">
+                  <span style="width:9px;height:9px;border-radius:999px;background:${t.swatchAccent};box-shadow:0 0 0 1.5px rgba(255,255,255,0.85);"></span>
+                </span>
+                <span class="export-fmt-name">${escapeHtml(t.name)}</span>
+                <span class="export-fmt-ext">${escapeHtml(t.tag)}</span>
+              </button>`
+            )
+            .join("")}
+        </div>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <h2 class="card-title card-title-row">
@@ -228,6 +316,19 @@ export async function renderProfilePage(root, app) {
   root.querySelector("#btnOpenExportCenter").addEventListener("click", () => openExportModal(app));
   root.querySelectorAll("[data-quick-exp]").forEach((btn) => {
     btn.addEventListener("click", () => openExportModal(app, { format: btn.dataset.quickExp }));
+  });
+  root.querySelectorAll("[data-profile-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.profileTheme;
+      app.setTheme(id);
+      root.querySelectorAll("[data-profile-theme]").forEach((b) =>
+        b.classList.toggle("active", b.dataset.profileTheme === id)
+      );
+      const picked = (app.themes || []).find((t) => t.id === id);
+      const tagEl = root.querySelector("#profileThemeTag");
+      if (tagEl && picked) tagEl.textContent = picked.name;
+      if (picked) showToast(`已切换为「${picked.name}」主题`, { tone: "info", duration: 2200 });
+    });
   });
 
   // 目标开关联动

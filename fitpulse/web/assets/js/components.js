@@ -792,6 +792,7 @@ const EXPORT_FORMATS = [
 ];
 
 const EXPORT_MODULES = [
+  { id: "summary", label: "健康摘要" },
   { id: "profile", label: "档案与目标" },
   { id: "workouts", label: "运动记录" },
   { id: "meals", label: "饮食记录" },
@@ -812,7 +813,11 @@ export async function openExportModal(app, initialOptions = {}) {
   let rangeMode = initialOptions.start || initialOptions.end ? "custom" : "all";
   let customStart = initialOptions.start || shiftIsoDate(app.today, -29);
   let customEnd = initialOptions.end || app.today;
-  const selectedModules = new Set(EXPORT_MODULES.map((m) => m.id));
+  const initialMods =
+    Array.isArray(initialOptions.modules) && initialOptions.modules.length
+      ? initialOptions.modules
+      : EXPORT_MODULES.map((m) => m.id);
+  const selectedModules = new Set(initialMods);
   const counts = meta.record_counts || {};
 
   openModal({
@@ -860,7 +865,7 @@ export async function openExportModal(app, initialOptions = {}) {
             <div class="chip-row" id="expModChips">
               ${EXPORT_MODULES.map(
                 (m) => `
-                <button type="button" class="filter-chip active" data-mod="${m.id}">
+                <button type="button" class="filter-chip ${selectedModules.has(m.id) ? "active" : ""}" data-mod="${m.id}">
                   ${escapeHtml(m.label)}
                 </button>`
               ).join("")}
@@ -1355,14 +1360,17 @@ export function openCommandPalette(app) {
       keywords: "export csv excel xlsx json txt sqlite 导出 备份",
       run: () => openExportModal(app),
     },
-    {
-      group: "快捷操作",
-      title: app.theme === "stone" ? "切换为夜间模式" : "切换为白昼模式",
-      sub: "白昼 ↔ 夜间",
-      iconName: app.theme === "stone" ? "moon" : "sun",
-      keywords: "theme dark light stone obsidian 主题 白天 夜间 黑夜 暗黑",
-      run: () => app.setTheme(app.theme === "stone" ? "obsidian" : "stone"),
-    },
+    ...(app.themes || []).map((t) => ({
+      group: "外观主题",
+      title: `主题 · ${t.name}`,
+      sub: t.id === app.theme ? "当前使用" : t.tag,
+      iconName: t.isDark ? "moon" : "sun",
+      keywords: `theme ${t.id} ${t.name} ${t.tag} 主题 皮肤 白天 夜间 冰川 薄荷 西柚 极光 暗黑`,
+      run: () => {
+        app.setTheme(t.id);
+        showToast(`已切换为「${t.name}」主题`, { tone: "info", duration: 2200 });
+      },
+    })),
     ...app.navItems.map((nav) => ({
       group: "页面导航",
       title: `前往 · ${nav.label}`,

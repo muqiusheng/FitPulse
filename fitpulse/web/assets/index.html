@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="stone">
+<html lang="zh-CN" data-theme="glacier">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FitPulse · 个人健身与健康管理</title>
   <script>
     (function () {
+      var VALID = ["glacier", "mint", "sunrise", "aurora", "obsidian"];
       try {
-        var saved = localStorage.getItem("fitpulse-theme");
-        var theme = (saved === "obsidian" || saved === "stone") ? saved : "stone";
+        var saved = localStorage.getItem("fitpulse-theme-v2");
+        var theme = VALID.indexOf(saved) !== -1 ? saved : "glacier";
         document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {
-        document.documentElement.setAttribute("data-theme", "stone");
+        document.documentElement.setAttribute("data-theme", "glacier");
       }
     })();
   </script>
@@ -20,6 +21,16 @@
 </head>
 <body>
   <div id="app" class="app-shell">
+    <!-- 仅在原生桌面壳（data-desktop="true"）下显示的一体化无边框窗口控制层 -->
+    <div class="desktop-chrome" id="desktopChrome" aria-hidden="true">
+      <div class="desktop-drag-zone" id="desktopDragZone"></div>
+      <div class="window-controls" id="windowControls" role="group" aria-label="窗口控制">
+        <button type="button" class="win-btn" id="winBtnMin" title="最小化"></button>
+        <button type="button" class="win-btn" id="winBtnMax" title="最大化 / 还原"></button>
+        <button type="button" class="win-btn win-btn-close" id="winBtnClose" title="关闭"></button>
+      </div>
+    </div>
+
     <aside class="sidebar" id="sidebar" aria-label="主导航">
       <div class="sidebar-top">
         <div class="brand">
@@ -66,16 +77,14 @@
             <span>导出数据</span>
           </button>
         </div>
-        <div class="theme-switch" id="themeSwitch" role="group" aria-label="切换白昼与深空暗黑主题">
-          <div class="theme-thumb" id="themeThumb"></div>
-          <button type="button" class="theme-opt" data-theme-choice="stone" id="themeBtnStone">
-            <span class="theme-opt-icon" id="iconSun"></span>
-            <span>白昼</span>
-          </button>
-          <button type="button" class="theme-opt" data-theme-choice="obsidian" id="themeBtnObsidian">
-            <span class="theme-opt-icon" id="iconMoon"></span>
-            <span>夜间</span>
-          </button>
+        <div class="theme-palette" id="themePalette" role="group" aria-label="切换主题风格">
+          <div class="theme-palette-head">
+            <span class="theme-palette-label">主题风格</span>
+            <span class="theme-palette-cur" id="themeCurLabel">晴空冰川</span>
+          </div>
+          <div class="theme-swatches" id="themeSwatches">
+            <!-- 由 app.js 渲染 5 套精选主题色珠 -->
+          </div>
         </div>
       </div>
     </aside>
