@@ -1,18 +1,17 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="glacier">
+<html lang="zh-CN" data-theme="mint">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FitPulse · 个人健身与健康管理</title>
   <script>
     (function () {
-      var VALID = ["glacier", "mint", "sunrise", "aurora", "obsidian"];
       try {
-        var saved = localStorage.getItem("fitpulse-theme-v2");
-        var theme = VALID.indexOf(saved) !== -1 ? saved : "glacier";
+        var saved = localStorage.getItem("fitpulse-theme-v3") || localStorage.getItem("fitpulse-theme-v2") || localStorage.getItem("fitpulse-theme");
+        var theme = (saved === "obsidian" || saved === "aurora") ? "obsidian" : "mint";
         document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {
-        document.documentElement.setAttribute("data-theme", "glacier");
+        document.documentElement.setAttribute("data-theme", "mint");
       }
     })();
   </script>
@@ -77,14 +76,16 @@
             <span>导出数据</span>
           </button>
         </div>
-        <div class="theme-palette" id="themePalette" role="group" aria-label="切换主题风格">
-          <div class="theme-palette-head">
-            <span class="theme-palette-label">主题风格</span>
-            <span class="theme-palette-cur" id="themeCurLabel">晴空冰川</span>
-          </div>
-          <div class="theme-swatches" id="themeSwatches">
-            <!-- 由 app.js 渲染 5 套精选主题色珠 -->
-          </div>
+        <div class="theme-switch" id="themeSwitch" role="group" aria-label="切换晨雾薄荷与精密黑主题">
+          <div class="theme-thumb" id="themeThumb"></div>
+          <button type="button" class="theme-opt" data-theme-choice="mint" id="themeBtnMint">
+            <span class="theme-opt-icon" id="iconSun"></span>
+            <span>晨雾薄荷</span>
+          </button>
+          <button type="button" class="theme-opt" data-theme-choice="obsidian" id="themeBtnObsidian">
+            <span class="theme-opt-icon" id="iconMoon"></span>
+            <span>精密黑</span>
+          </button>
         </div>
       </div>
     </aside>

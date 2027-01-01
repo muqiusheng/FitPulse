@@ -56,6 +56,10 @@ _DESKTOP_SCRIPT = """
     new QWebChannel(transport, ({ objects }) => {
         const bridge = objects.fitpulseWindowBridge;
         const root = document.documentElement;
+        const syncTheme = () => {
+            const theme = root.getAttribute("data-theme");
+            bridge.setDarkTheme(theme === "obsidian" || theme === "aurora");
+        };
         const syncState = (maximized) => {
             root.setAttribute("data-maximized", String(maximized));
             window.dispatchEvent(new CustomEvent("fitpulse:window-state", { detail: { maximized } }));
@@ -65,10 +69,13 @@ _DESKTOP_SCRIPT = """
             toggleMaximize: () => bridge.toggleMaximize(),
             close: () => bridge.closeWindow(),
             startDrag: () => bridge.startDrag(),
+            setDarkTheme: (isDark) => bridge.setDarkTheme(Boolean(isDark)),
         };
         root.setAttribute("data-desktop", "true");
         bridge.maximizedChanged.connect(syncState);
         bridge.isMaximized(syncState);
+        new MutationObserver(syncTheme).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+        syncTheme();
     });
 })();
 """
@@ -77,7 +84,7 @@ _DESKTOP_SCRIPT = """
 class _WindowBridge(QObject):
     maximizedChanged = Signal(bool)
 
-    def __init__(self, window: QMainWindow) -> None:
+    def __init__(self, window: WebMainWindow) -> None:
         super().__init__(window)
         self._window = window
 
@@ -105,6 +112,10 @@ class _WindowBridge(QObject):
                 move()
             except RuntimeError:
                 _LOGGER.debug("Could not start native window move", exc_info=True)
+
+    @Slot(bool)
+    def setDarkTheme(self, is_dark: bool) -> None:
+        self._window._page.setBackgroundColor(QColor("#0B0C0E" if is_dark else "#EFFAF5"))
 
     @Slot(result=bool)
     def isMaximized(self) -> bool:
@@ -251,7 +262,7 @@ class WebMainWindow(QMainWindow):
         self._profile.downloadRequested.connect(self._handle_download)
 
         self._page = QWebEnginePage(self._profile, self)
-        self._page.setBackgroundColor(QColor("#F6F5F0"))
+        self._page.setBackgroundColor(QColor("#EFFAF5"))
         self._window_bridge = _WindowBridge(self)
         self._install_window_channel()
 
@@ -261,7 +272,7 @@ class WebMainWindow(QMainWindow):
 
         settings = self._view.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
-        settings.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, False)
 
         self.setCentralWidget(self._view)
         if sys.platform == "win32":
@@ -314,21 +325,32 @@ class WebMainWindow(QMainWindow):
             bridge.maximizedChanged.emit(self.isMaximized())
 
     def _handle_download(self, download: QWebEngineDownloadRequest) -> None:
-        directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
-        default_dir = Path(directory) if directory and Path(directory).is_dir() else (
-            self._accounts.data_dir / "exports"
-        )
-        suggested = default_dir / download.downloadFileName()
-        file_filter = _DOWNLOAD_FILTERS.get(suggested.suffix.lower(), "所有文件 (*)")
-        filename, _ = QFileDialog.getSaveFileName(self, "保存导出文件", str(suggested), file_filter)
-        if not filename:
-            download.cancel()
-            return
+        try:
+            directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+            default_dir = Path(directory) if directory and Path(directory).is_dir() else (
+                self._accounts.data_dir / "exports"
+            )
+            suggested = default_dir / (download.downloadFileName() or "FitPulse_export")
+            all_files = "所有文件 (*)"
+            type_filter = _DOWNLOAD_FILTERS.get(suggested.suffix.lower())
+            file_filter = f"{type_filter};;{all_files}" if type_filter else all_files
+            filename, _ = QFileDialog.getSaveFileName(self, "保存导出文件", str(suggested), file_filter)
+            if filename:
+                destination = Path(filename)
+                if not destination.suffix and suggested.suffix:
+                    destination = destination.with_suffix(suggested.suffix)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                download.setDownloadDirectory(str(destination.parent))
+                download.setDownloadFileName(destination.name)
+                download.accept()
+                return
+        except Exception:
+            _LOGGER.warning("Could not save export download", exc_info=True)
 
-        destination = Path(filename)
-        download.setDownloadDirectory(str(destination.parent))
-        download.setDownloadFileName(destination.name)
-        download.accept()
+        try:
+            download.cancel()
+        except Exception:
+            _LOGGER.debug("Could not cancel export download", exc_info=True)
 
     @property
     def server_url(self) -> str:

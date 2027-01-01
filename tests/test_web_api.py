@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 from datetime import date
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from zipfile import ZipFile
 
 import pytest
 
@@ -65,6 +67,7 @@ def test_profile_includes_full_history_honors(live_server: FitPulseWebServer) ->
 
 def test_desktop_window_bridge(tmp_path: Path) -> None:
     from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtWebEngineCore import QWebEngineSettings
     from PySide6.QtWidgets import QApplication
 
     from fitpulse.ui.web_window import WebMainWindow
@@ -75,9 +78,18 @@ def test_desktop_window_bridge(tmp_path: Path) -> None:
     try:
         assert window.windowFlags() & Qt.WindowType.FramelessWindowHint
         bridge = window._page.webChannel().registeredObjects()["fitpulseWindowBridge"]
-        for signature in ("minimize()", "toggleMaximize()", "closeWindow()", "startDrag()", "isMaximized()"):
+        for signature in (
+            "minimize()", "toggleMaximize()", "closeWindow()", "startDrag()", "isMaximized()", "setDarkTheme(bool)",
+        ):
             assert bridge.metaObject().indexOfSlot(signature) >= 0
-        assert window._page.scripts().find("fitpulse-desktop")
+        script, = window._page.scripts().find("fitpulse-desktop")
+        assert "setDarkTheme: (isDark) => bridge.setDarkTheme(Boolean(isDark))" in script.sourceCode()
+        assert not window._page.settings().testAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled)
+        assert window._page.backgroundColor().name() == "#effaf5"
+        bridge.setDarkTheme(True)
+        assert window._page.backgroundColor().name() == "#0b0c0e"
+        bridge.setDarkTheme(False)
+        assert window._page.backgroundColor().name() == "#effaf5"
 
         states = []
         bridge.maximizedChanged.connect(states.append)
@@ -330,6 +342,17 @@ def test_account_create_delete_and_reset_demos(api_app: FitPulseApiApp) -> None:
 # ---------------------------------------------------------------------------
 # 3. 真实本地 HTTP 服务器端到端测试（静态资源 + API + 安全防护）
 # ---------------------------------------------------------------------------
+def test_live_http_export_accepts_empty_dates(live_server: FitPulseWebServer) -> None:
+    with urlopen(f"{live_server.url}/api/export?format=xlsx&start=&end=", timeout=5) as response:
+        assert response.status == 200
+        assert response.headers.get_content_type() == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        assert response.headers.get_content_disposition() == "attachment"
+        assert response.headers.get_filename().endswith(".xlsx")
+        with ZipFile(io.BytesIO(response.read())) as workbook:
+            assert workbook.testzip() is None
+            assert "xl/workbook.xml" in workbook.namelist()
+
+
 def test_live_http_server_static_and_api(live_server: FitPulseWebServer) -> None:
     base = live_server.url
 

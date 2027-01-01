@@ -242,7 +242,7 @@ def test_health_summary_for_each_preset(accounts, account_id, name):
         assert any(item["id"] == "run_pace" for item in items)
 
 
-@pytest.mark.parametrize(("days", "recent_days"), [(1, 1), (3, 3), (4, 2), (5, 2), (13, 6), (14, 7)])
+@pytest.mark.parametrize(("days", "recent_days"), [(1, 1), (2, 2), (3, 3), (4, 2), (5, 2), (7, 3), (13, 6), (14, 7), (30, 7), (90, 7), (365, 7)])
 def test_health_summary_window_and_missing_record_days(service, days, recent_days):
     start = TODAY - timedelta(days=days - 1)
     service.save_goals(target_kg=None, weekly_sessions=None, daily_kcal=1800)
@@ -264,6 +264,38 @@ def test_health_summary_window_and_missing_record_days(service, days, recent_day
     assert [point["is_recent"] for point in intake["series"]] == (
         [False] * (days - recent_days) + [True] * recent_days
     )
+
+
+@pytest.mark.parametrize("days", [1, 2, 3, 7, 30, 90, 365])
+def test_deep_analysis_with_zero_intake_every_day_and_one_weight(service, days):
+    start = TODAY - timedelta(days=days - 1)
+    service.save_goals(target_kg=None, weekly_sessions=None, daily_kcal=1800)
+    for offset in range(days):
+        service.add_meal(MealInput(start + timedelta(days=offset), "breakfast", "黑咖啡", 1, "杯", 0))
+    service.save_weight(TODAY, 80)
+
+    deep = service.deep_analyze(start, TODAY)
+    summary = deep["summary"]
+    assert summary["total_days"] == summary["recorded_meal_days"] == summary["calorie_goal_hit_days"] == days
+    assert summary["avg_intake_kcal"] == summary["avg_net_kcal"] == summary["total_intake_kcal"] == 0
+    assert summary["weight_count"] == 1
+    assert summary["weight_delta"] is summary["weight_weekly_rate"] is None
+    assert all(slot["pct"] == 0 for slot in deep["slot_stats"])
+    health = deep["health_score"]
+    scores = {item["key"]: item["score"] for item in health["dimensions"]}
+    assert scores == {"activity": 0, "nutrition": 100, "balance": 0, "weight_trend": 50}
+    assert health["total"] == 35
+
+
+def test_deep_analysis_with_a_profile_but_no_weight(service):
+    service.save_profile(22, 175, "保持健康", today_kg=70)
+    service.delete_weight(TODAY)
+    deep = service.deep_analyze(TODAY, TODAY)
+    assert deep["summary"]["weight_count"] == 0
+    assert deep["metabolism"]["goal_direction"] == "unknown"
+    assert deep["metabolism"]["bmr_est"] is None
+    assert deep["health_score"]["total"] == 0
+    assert deep["health_summary"]["items"] == []
 
 
 @pytest.mark.parametrize(("minutes", "expected_status"), [(29, "good"), (30, "good"), (31, "good"), (32, "attention")])

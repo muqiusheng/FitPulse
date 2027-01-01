@@ -1,6 +1,7 @@
 """Export file formats, HTTP downloads, native save handling and shortcut tooling."""
 
 import csv
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import date, timedelta
 import io
@@ -19,7 +20,7 @@ from PIL import Image
 
 from fitpulse.accounts import AccountManager
 from fitpulse.models import MealInput, WorkoutInput
-from fitpulse.services.export import _worksheet, build_export
+from fitpulse.services.export import ExportPayload, _worksheet, build_export, save_export_file
 from fitpulse.services.facade import FitPulseService
 from fitpulse.web.server import FitPulseWebServer
 from scripts import create_desktop_shortcut as shortcut
@@ -124,6 +125,33 @@ def test_xlsx_boolean_is_written_as_inline_text():
     assert flag.findtext("is/t") == "True"
     assert number.attrib["t"] == "n"
     assert number.findtext("v") == "0"
+
+
+def test_xlsx_summary_wrap_handles_blank_and_short_conclusions():
+    sheet = _worksheet(
+        [("维度", "状态", "变化结论"), ("运动", None, None), ("饮食", None, "持平"), ("体重", None)],
+        wrap_summary=True,
+    )
+    assert len(sheet.findall("cols/col")) == 3
+    rows = sheet.findall("sheetData/row")
+    assert [row.get("ht") for row in rows[1:]] == ["16", "16", "16"]
+    assert rows[1].find("c[@r='C2']") is None
+    assert rows[2].findtext("c[@r='C3']/is/t") == "持平"
+
+
+def test_concurrent_export_saves_preserve_existing_file_in_chinese_directory(tmp_path):
+    directory = tmp_path / "导出报告" / "十二月"
+    filename = "健康摘要.txt"
+    original = ExportPayload("已有内容".encode(), filename, "text/plain", "txt", {})
+    first = save_export_file(original, directory)
+    payloads = [ExportPayload(f"摘要 {i}".encode(), filename, "text/plain", "txt", {}) for i in range(8)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        paths = list(pool.map(lambda payload: save_export_file(payload, directory), payloads))
+
+    assert first.name == filename
+    assert first.read_bytes() == original.data
+    assert {path.name for path in paths} == {f"健康摘要_{i}.txt" for i in range(2, 10)}
+    assert [path.read_bytes() for path in paths] == [payload.data for payload in payloads]
 
 
 def test_json_maintains_machine_keys(account_data):
@@ -284,6 +312,61 @@ def test_http_save_rejects_invalid_modules(export_server):
     assert not directory.exists()
 
 
+@pytest.mark.parametrize(("suggested", "entered", "expected", "file_filter"), [
+    ("健康摘要.XLSX", "自定义", "自定义.XLSX", "Excel 工作簿 (*.xlsx);;所有文件 (*)"),
+    ("健康摘要.xlsx", "自定义.csv", "自定义.csv", "Excel 工作簿 (*.xlsx);;所有文件 (*)"),
+    ("", "自定义", "自定义", "所有文件 (*)"),
+])
+def test_native_download_saves_to_chosen_path(tmp_path, monkeypatch, suggested, entered, expected, file_filter):
+    from fitpulse.ui import web_window
+
+    directory = tmp_path / "导出位置"
+    selected = directory / "新建目录" / entered
+    window = SimpleNamespace(_accounts=SimpleNamespace(data_dir=tmp_path))
+    download = Mock()
+    download.downloadFileName.return_value = suggested
+    save_dialog = Mock(return_value=(str(selected), file_filter))
+    monkeypatch.setattr(web_window.QFileDialog, "getSaveFileName", save_dialog)
+    monkeypatch.setattr(web_window.QStandardPaths, "writableLocation", lambda _: str(directory))
+
+    web_window.WebMainWindow._handle_download(window, download)
+
+    save_dialog.assert_called_once_with(
+        window, "保存导出文件", str(tmp_path / "exports" / (suggested or "FitPulse_export")), file_filter,
+    )
+    assert selected.parent.is_dir()
+    download.setDownloadDirectory.assert_called_once_with(str(selected.parent))
+    download.setDownloadFileName.assert_called_once_with(expected)
+    download.accept.assert_called_once_with()
+    download.cancel.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", ["cancelled", "directory", "accept"])
+def test_native_download_cancels_on_cancel_or_failure(tmp_path, monkeypatch, failure):
+    from fitpulse.ui import web_window
+
+    window = SimpleNamespace(_accounts=SimpleNamespace(data_dir=tmp_path))
+    download = Mock()
+    download.downloadFileName.return_value = "摘要.xlsx"
+    blocker = tmp_path / "已有文件"
+    blocker.touch()
+    filename = {
+        "cancelled": "",
+        "directory": str(blocker / "摘要.xlsx"),
+        "accept": str(tmp_path / "摘要.xlsx"),
+    }[failure]
+    if failure == "accept":
+        download.accept.side_effect = RuntimeError("download interrupted")
+        download.cancel.side_effect = RuntimeError("download already closed")
+    monkeypatch.setattr(web_window.QFileDialog, "getSaveFileName", lambda *args: (filename, ""))
+    monkeypatch.setattr(web_window.QStandardPaths, "writableLocation", lambda _: str(tmp_path))
+
+    web_window.WebMainWindow._handle_download(window, download)
+
+    assert download.accept.call_count == (1 if failure == "accept" else 0)
+    download.cancel.assert_called_once_with()
+
+
 def test_shortcut_icon_regeneration(tmp_path, monkeypatch):
     icon = tmp_path / "assets" / "fitpulse.ico"
     monkeypatch.setattr(shortcut, "ICON", icon)
@@ -295,7 +378,8 @@ def test_shortcut_icon_regeneration(tmp_path, monkeypatch):
             frame = image.ico.getimage((size, size)).convert("RGBA")
             assert frame.getpixel((0, 0))[3] == 0
             assert frame.getpixel((size // 2, size // 4)) == (31, 111, 91, 255)
-            assert any(min(pixel[:3]) > 240 and pixel[3] == 255 for pixel in frame.getdata())
+            pixels = list(frame.get_flattened_data()) if hasattr(frame, "get_flattened_data") else list(frame.getdata())
+            assert any(min(pixel[:3]) > 240 and pixel[3] == 255 for pixel in pixels)
 
 
 def test_shortcut_dry_run_uses_desktop_default_without_writes(tmp_path, monkeypatch, capsys):

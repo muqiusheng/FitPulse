@@ -377,56 +377,15 @@ button, input, select, textarea {
 .sidebar-tool-btn:active { transform: scale(0.97); }
 .sidebar-tool-icon { display: inline-flex; opacity: 0.9; }
 
-/* 侧栏底部：5 套清透活力主题调色盘 */
-.theme-palette {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 9px 10px;
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-}
-.theme-palette-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-}
-.theme-palette-label { color: var(--text-3); font-weight: 500; }
-.theme-palette-cur { color: var(--accent); font-weight: 650; }
-
-.theme-swatches {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-}
-.theme-swatch-btn {
-  height: 26px;
-  border-radius: var(--radius-pill);
-  border: 2px solid transparent;
-  background: var(--swatch-bg);
-  cursor: pointer;
+/* 侧栏底部：晨雾薄荷 / 精密黑 滑动胶囊双主题切换器 */
+.theme-switch {
   position: relative;
   display: grid;
-  place-items: center;
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), 0 1px 3px rgba(0, 0, 0, 0.12);
-  transition: transform 160ms var(--ease-out-expo), border-color 140ms ease, box-shadow 140ms ease;
-}
-.theme-swatch-btn:hover {
-  transform: translateY(-1.5px) scale(1.06);
-}
-.theme-swatch-btn.active {
-  border-color: var(--text-1);
-  box-shadow: 0 0 0 2px var(--accent-soft-2), 0 2px 8px rgba(0, 0, 0, 0.16);
-}
-.theme-swatch-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--swatch-accent);
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
 }
 
 .theme-thumb {
@@ -483,12 +442,15 @@ button, input, select, textarea {
 }
 
 /* ==========================================================================
-   主内容视口
+   主内容视口（稳定滚动条 + 禁用滚动锚点防长页跳动）
    ========================================================================== */
 .main-viewport {
   height: 100vh;
-  overflow-y: auto;
+  overflow-y: scroll;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
   padding: 26px 32px 44px;
 }
 
@@ -576,8 +538,23 @@ button, input, select, textarea {
   box-shadow: var(--accent-shadow, 0 1px 2px rgba(0, 0, 0, 0.08));
 }
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.05);
+  background: var(--accent-grad-hover, var(--accent-grad, var(--accent)));
+  color: var(--accent-fg);
   border-color: transparent;
+  box-shadow: var(--accent-shadow, 0 4px 14px rgba(16, 185, 129, 0.25));
+}
+.btn-primary:active:not(:disabled),
+.btn-primary:focus:not(:disabled) {
+  background: var(--accent-grad-hover, var(--accent-grad, var(--accent)));
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.btn-primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft-2), var(--accent-shadow, 0 4px 14px rgba(16, 185, 129, 0.25));
 }
 
 .btn-ghost {
@@ -598,7 +575,14 @@ button, input, select, textarea {
   border-color: transparent;
 }
 .btn-danger:hover:not(:disabled) {
-  filter: brightness(0.92);
+  background: var(--danger-hover, var(--danger));
+  color: #FFFFFF;
+  border-color: transparent;
+}
+.btn-danger:active:not(:disabled),
+.btn-danger:focus:not(:disabled) {
+  background: var(--danger-hover, var(--danger));
+  color: #FFFFFF;
   border-color: transparent;
 }
 
@@ -911,7 +895,7 @@ button, input, select, textarea {
   padding: 0 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
+  background: var(--bg-input, var(--bg-surface));
   color: var(--text-1);
   font-size: 13.5px;
   outline: none;
@@ -1235,6 +1219,7 @@ button, input, select, textarea {
   position: relative;
   width: 100%;
   user-select: none;
+  contain: layout style;
 }
 
 .chart-svg {
@@ -1261,6 +1246,7 @@ button, input, select, textarea {
   white-space: nowrap;
 }
 .chart-tooltip.visible { opacity: 1; }
+:root[data-scrolling="true"] .chart-tooltip { opacity: 0 !important; }
 .chart-tooltip-sub { font-size: 11px; color: var(--text-2); }
 
 /* 活跃天数热力矩阵 */
@@ -1366,7 +1352,7 @@ button, input, select, textarea {
   max-height: 86vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-surface);
+  background: var(--bg-modal, #FFFFFF);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-pop);
@@ -1404,7 +1390,7 @@ button, input, select, textarea {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  background: var(--bg-surface-2);
+  background: var(--bg-modal-footer, var(--bg-surface-2));
 }
 
 /* 命令面板（Ctrl+K：自上方轻盈滑降） */
@@ -1493,7 +1479,7 @@ button, input, select, textarea {
   max-width: 520px;
   height: auto;
   max-height: 86vh;
-  background: var(--bg-surface);
+  background: var(--bg-modal, #FFFFFF);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-pop);
@@ -1943,6 +1929,19 @@ button, input, select, textarea {
   transition: width 380ms var(--ease-out-expo);
 }
 
+/* 圆环随卡片一起绘制，避免各圈单独缩放、合成。 */
+.vitality-arc {
+  transition: stroke-dashoffset 880ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 300ms ease;
+}
+.vitality-ring-center {
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vitality-ring-center.swapping {
+  opacity: 0.45;
+  transform: scale(0.96);
+}
+
 .vitality-dim-tile {
   padding: 12px 14px;
   border-radius: var(--radius-md);
@@ -1952,15 +1951,11 @@ button, input, select, textarea {
   flex-direction: column;
   gap: 7px;
   cursor: pointer;
-  transition: border-color 150ms ease, transform 150ms var(--ease-out-expo),
-    background-color 150ms ease, box-shadow 150ms ease;
 }
-.vitality-dim-tile:hover,
 .vitality-dim-tile.active {
   border-color: var(--ring-color, var(--accent));
   background: var(--bg-surface);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
 }
 
 .vitality-dim-head {

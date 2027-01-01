@@ -387,14 +387,10 @@ export async function renderHomePage(root, app) {
   );
   dimTiles.forEach((tile) => {
     const idx = Number(tile.dataset.dimIdx);
-    tile.addEventListener("mouseenter", () => {
-      syncTiles(idx);
-      ringsCtrl.highlight(idx);
-    });
-    tile.addEventListener("mouseleave", () => {
-      syncTiles(-1);
-      ringsCtrl.highlight(-1);
-    });
+    const highlight = () => ringsCtrl.highlight(idx);
+    tile.addEventListener("mouseenter", highlight);
+    tile.addEventListener("mousemove", highlight);
+    tile.addEventListener("mouseleave", () => ringsCtrl.highlight(-1));
   });
 
   // 快捷按钮绑定
@@ -449,6 +445,7 @@ export async function renderHomePage(root, app) {
       }
     )
   );
+  chartHost.addEventListener("fitpulse:resize", drawWeight);
   drawWeight();
 
   // 一键快记食物芯片
@@ -504,26 +501,33 @@ export async function renderHomePage(root, app) {
 
     mealsStream.querySelectorAll("[data-del-meal]").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
         const mealId = Number(btn.dataset.delMeal);
         const backup = data.today_meals.find((m) => m.id === mealId);
-        await api.deleteMeal(mealId);
-        await app.refreshCurrentPage();
-        showToast(`已删除「${backup?.food || "饮食记录"}」`, {
-          undoLabel: "撤销",
-          onUndo: async () => {
-            if (!backup) return;
-            await api.addMeal({
-              day: backup.day,
-              slot: backup.slot,
-              food: backup.food,
-              quantity: backup.quantity,
-              unit: backup.unit,
-              kcal: backup.kcal,
-            });
-            await app.refreshCurrentPage();
-            showToast("已恢复该饮食记录");
-          },
-        });
+        try {
+          await api.deleteMeal(mealId);
+          await app.refreshCurrentPage();
+          showToast(`已删除「${backup?.food || "饮食记录"}」`, {
+            undoLabel: "撤销",
+            onUndo: async () => {
+              if (!backup) return;
+              await api.addMeal({
+                day: backup.day,
+                slot: backup.slot,
+                food: backup.food,
+                quantity: backup.quantity,
+                unit: backup.unit,
+                kcal: backup.kcal,
+              });
+              await app.refreshCurrentPage();
+              showToast("已恢复该饮食记录");
+            },
+          });
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || "删除失败", { tone: "warn" });
+        }
       });
     });
   }
@@ -586,25 +590,32 @@ export async function renderHomePage(root, app) {
 
     workoutsHost.querySelectorAll("[data-del-w]").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
         const wid = Number(btn.dataset.delW);
         const backup = recentW.find((w) => w.id === wid);
-        await api.deleteWorkout(wid);
-        await app.refreshCurrentPage();
-        showToast(`已删除 ${backup?.day || ""} ${KIND_LABELS[backup?.kind] || "运动"}记录`, {
-          undoLabel: "撤销",
-          onUndo: async () => {
-            if (!backup) return;
-            await api.addWorkout({
-              day: backup.day,
-              kind: backup.kind,
-              minutes: backup.minutes,
-              km: backup.km,
-              kcal: backup.kcal,
-            });
-            await app.refreshCurrentPage();
-            showToast("已恢复该运动记录");
-          },
-        });
+        try {
+          await api.deleteWorkout(wid);
+          await app.refreshCurrentPage();
+          showToast(`已删除 ${backup?.day || ""} ${KIND_LABELS[backup?.kind] || "运动"}记录`, {
+            undoLabel: "撤销",
+            onUndo: async () => {
+              if (!backup) return;
+              await api.addWorkout({
+                day: backup.day,
+                kind: backup.kind,
+                minutes: backup.minutes,
+                km: backup.km,
+                kcal: backup.kcal,
+              });
+              await app.refreshCurrentPage();
+              showToast("已恢复该运动记录");
+            },
+          });
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || "删除失败", { tone: "warn" });
+        }
       });
     });
   }

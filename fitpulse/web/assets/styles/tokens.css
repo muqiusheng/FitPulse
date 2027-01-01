@@ -1,10 +1,7 @@
 /* ==========================================================================
-   FitPulse Design System Tokens — 5 套精选清透活力主题体系
-   1. glacier  (默认推荐) : 晴空冰川 · 清透空气感活力白昼（冰蓝×翡翠活氧）
-   2. mint               : 晨露薄荷 · 鲜氧绿意通透白昼
-   3. sunrise            : 暖阳西柚 · 元气晨跑活力白昼
-   4. aurora             : 极光深空 · 炫彩霓虹活力暗黑（小米健康×Whoop 风）
-   5. obsidian           : 静谧曜黑 · 经典极简护眼暗黑
+   FitPulse Design System Tokens — 精选双主题体系
+   1. mint     (浅色默认) : 晨雾薄荷 · 清透森氧空气感白昼
+   2. obsidian (深色模式) : 精密黑   · 高对比度精密仪器深空暗黑
    ========================================================================== */
 
 @font-face {
@@ -42,128 +39,62 @@
 }
 
 /* ==========================================================================
-   1. 晴空冰川（glacier · 默认首选）：极度清澈通透、冰川活氧运动感
+   1. 晨雾薄荷（mint · 浅色默认）：清透森氧白昼 + 100% 实心弹窗
    ========================================================================== */
-:root[data-theme="glacier"],
+:root[data-theme="mint"],
 :root:not([data-theme]) {
-  color-scheme: light;
-  --bg-canvas: #F1F7FC;
-  --bg-canvas-grad:
-    radial-gradient(920px circle at 12% -6%, rgba(56, 189, 248, 0.16), transparent 56%),
-    radial-gradient(760px circle at 92% 4%, rgba(16, 185, 129, 0.13), transparent 54%),
-    radial-gradient(640px circle at 54% 100%, rgba(14, 165, 233, 0.08), transparent 58%),
-    linear-gradient(180deg, #F4F9FE 0%, #EEF5FB 100%);
-  --bg-sidebar: rgba(255, 255, 255, 0.72);
-  --bg-surface: rgba(255, 255, 255, 0.88);
-  --bg-surface-2: rgba(240, 248, 255, 0.76);
-  --bg-subtle: rgba(226, 240, 251, 0.72);
-  --bg-hover: rgba(14, 165, 233, 0.07);
-  --bg-overlay: rgba(15, 23, 42, 0.26);
-
-  --border: rgba(14, 116, 144, 0.10);
-  --border-strong: rgba(14, 116, 144, 0.20);
-  --border-focus: #0EA5E9;
-
-  --text-1: #0F172A;
-  --text-2: #475569;
-  --text-3: #8395AB;
-
-  --accent: #0891B2;
-  --accent-hover: #0E7490;
-  --accent-grad: linear-gradient(135deg, #06B6D4 0%, #10B981 100%);
-  --accent-shadow: 0 6px 18px rgba(6, 182, 212, 0.26), 0 1px 2px rgba(6, 182, 212, 0.18);
-  --accent-fg: #FFFFFF;
-  --accent-soft: rgba(6, 182, 212, 0.11);
-  --accent-soft-2: rgba(6, 182, 212, 0.18);
-
-  --success: #059669;
-  --success-soft: rgba(16, 185, 129, 0.12);
-  --warn: #EA580C;
-  --warn-soft: rgba(249, 115, 22, 0.12);
-  --danger: #E11D48;
-  --danger-soft: rgba(225, 29, 72, 0.11);
-  --info: #0284C7;
-  --info-soft: rgba(14, 165, 233, 0.12);
-
-  --shadow-card: 0 4px 20px rgba(14, 116, 144, 0.055), 0 1px 2px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --shadow-card-hover: 0 10px 28px rgba(14, 116, 144, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04), inset 0 1px 0 #FFFFFF;
-  --shadow-pop: 0 22px 54px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(14, 116, 144, 0.08);
-  --shadow-thumb: 0 2px 6px rgba(14, 116, 144, 0.14), 0 0 0 0.5px rgba(14, 165, 233, 0.12);
-
-  --chart-grid: rgba(14, 116, 144, 0.08);
-  --chart-axis: #7B8FA6;
-  --chart-line: #06B6D4;
-  --chart-fill-top: rgba(6, 182, 212, 0.24);
-  --chart-fill-bot: rgba(16, 185, 129, 0.01);
-  --chart-target: #F97316;
-  --chart-pace: #0284C7;
-  --chart-pace-fill: rgba(14, 165, 233, 0.20);
-  --chart-bar: #10B981;
-  --chart-bar-muted: #CBDCEB;
-  --chart-bar-over: #F97316;
-  --chart-slot-1: #06B6D4;
-  --chart-slot-2: #10B981;
-  --chart-slot-3: #F59E0B;
-  --chart-slot-4: #8B5CF6;
-
-  --toast-bg: rgba(255, 255, 255, 0.96);
-  --toast-fg: #0F172A;
-  --toast-border: rgba(14, 165, 233, 0.18);
-  --toast-shadow: 0 14px 36px rgba(14, 116, 144, 0.15), 0 2px 8px rgba(15, 23, 42, 0.06);
-  --toast-accent: #0891B2;
-}
-
-/* ==========================================================================
-   2. 晨露薄荷（mint）：森系活氧清透白昼
-   ========================================================================== */
-:root[data-theme="mint"] {
   color-scheme: light;
   --bg-canvas: #EFFAF5;
   --bg-canvas-grad:
-    radial-gradient(880px circle at 14% -5%, rgba(16, 185, 129, 0.15), transparent 55%),
-    radial-gradient(760px circle at 88% 8%, rgba(132, 204, 22, 0.11), transparent 52%),
-    linear-gradient(180deg, #F3FCF8 0%, #EAF7F1 100%);
-  --bg-sidebar: rgba(255, 255, 255, 0.74);
-  --bg-surface: rgba(255, 255, 255, 0.90);
-  --bg-surface-2: rgba(236, 253, 245, 0.72);
-  --bg-subtle: rgba(209, 244, 229, 0.65);
+    radial-gradient(880px circle at 12% -6%, rgba(16, 185, 129, 0.14), transparent 55%),
+    radial-gradient(740px circle at 90% 6%, rgba(56, 189, 248, 0.10), transparent 52%),
+    linear-gradient(180deg, #F4FCF9 0%, #EAF6F1 100%);
+  --bg-sidebar: #F6FBF8;
+  --bg-surface: #FFFFFF;
+  --bg-surface-2: #F4FAF7;
+  --bg-subtle: #E5F4ED;
+  --bg-modal: #FFFFFF;
+  --bg-modal-footer: #F6FBF9;
+  --bg-input: #FFFFFF;
   --bg-hover: rgba(16, 185, 129, 0.075);
-  --bg-overlay: rgba(6, 44, 34, 0.24);
+  --bg-overlay: rgba(12, 30, 24, 0.42);
 
-  --border: rgba(16, 120, 88, 0.10);
-  --border-strong: rgba(16, 120, 88, 0.20);
+  --border: rgba(15, 118, 88, 0.10);
+  --border-strong: rgba(15, 118, 88, 0.22);
   --border-focus: #10B981;
 
   --text-1: #0F231C;
   --text-2: #3F5D52;
-  --text-3: #7A978C;
+  --text-3: #769388;
 
   --accent: #059669;
   --accent-hover: #047857;
-  --accent-grad: linear-gradient(135deg, #10B981 0%, #34D399 100%);
-  --accent-shadow: 0 6px 18px rgba(16, 185, 129, 0.25), 0 1px 2px rgba(16, 185, 129, 0.16);
+  --accent-grad: linear-gradient(135deg, #0FA974 0%, #10B981 55%, #22C58B 100%);
+  --accent-grad-hover: linear-gradient(135deg, #0D9668 0%, #0EA672 55%, #1AB57E 100%);
+  --accent-shadow: 0 6px 18px rgba(16, 185, 129, 0.24), 0 1px 2px rgba(16, 185, 129, 0.15);
   --accent-fg: #FFFFFF;
   --accent-soft: rgba(16, 185, 129, 0.11);
-  --accent-soft-2: rgba(16, 185, 129, 0.19);
+  --accent-soft-2: rgba(16, 185, 129, 0.20);
 
   --success: #059669;
   --success-soft: rgba(16, 185, 129, 0.12);
   --warn: #D97706;
   --warn-soft: rgba(245, 158, 11, 0.12);
   --danger: #E11D48;
+  --danger-hover: #BE123C;
   --danger-soft: rgba(225, 29, 72, 0.11);
   --info: #0284C7;
   --info-soft: rgba(14, 165, 233, 0.12);
 
-  --shadow-card: 0 4px 20px rgba(16, 120, 88, 0.055), 0 1px 2px rgba(15, 35, 28, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --shadow-card-hover: 0 10px 28px rgba(16, 120, 88, 0.10), inset 0 1px 0 #FFFFFF;
-  --shadow-pop: 0 22px 54px rgba(15, 35, 28, 0.15), 0 2px 8px rgba(16, 120, 88, 0.08);
-  --shadow-thumb: 0 2px 6px rgba(16, 120, 88, 0.13);
+  --shadow-card: 0 4px 20px rgba(15, 118, 88, 0.05), 0 1px 2px rgba(15, 35, 28, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --shadow-card-hover: 0 10px 28px rgba(15, 118, 88, 0.095), inset 0 1px 0 #FFFFFF;
+  --shadow-pop: 0 24px 60px rgba(12, 30, 24, 0.22), 0 2px 10px rgba(15, 118, 88, 0.08);
+  --shadow-thumb: 0 2px 6px rgba(15, 118, 88, 0.14);
 
-  --chart-grid: rgba(16, 120, 88, 0.075);
-  --chart-axis: #7A978C;
+  --chart-grid: rgba(15, 118, 88, 0.075);
+  --chart-axis: #769388;
   --chart-line: #10B981;
-  --chart-fill-top: rgba(16, 185, 129, 0.23);
+  --chart-fill-top: rgba(16, 185, 129, 0.22);
   --chart-fill-bot: rgba(16, 185, 129, 0.01);
   --chart-target: #EA580C;
   --chart-pace: #0EA5E9;
@@ -172,221 +103,88 @@
   --chart-bar-muted: #CBE4D8;
   --chart-bar-over: #F97316;
   --chart-slot-1: #10B981;
-  --chart-slot-2: #06B6D4;
+  --chart-slot-2: #0EA5E9;
   --chart-slot-3: #F59E0B;
-  --chart-slot-4: #A855F7;
+  --chart-slot-4: #6366F1;
 
-  --toast-bg: rgba(255, 255, 255, 0.97);
+  --toast-bg: #FFFFFF;
   --toast-fg: #0F231C;
-  --toast-border: rgba(16, 185, 129, 0.18);
-  --toast-shadow: 0 14px 36px rgba(16, 120, 88, 0.14);
+  --toast-border: rgba(16, 185, 129, 0.22);
+  --toast-shadow: 0 14px 36px rgba(15, 118, 88, 0.16), 0 2px 6px rgba(15, 35, 28, 0.06);
   --toast-accent: #059669;
 }
 
 /* ==========================================================================
-   3. 暖阳西柚（sunrise）：日出晨跑元气白昼
-   ========================================================================== */
-:root[data-theme="sunrise"] {
-  color-scheme: light;
-  --bg-canvas: #FFF7F4;
-  --bg-canvas-grad:
-    radial-gradient(880px circle at 10% -6%, rgba(251, 113, 133, 0.14), transparent 54%),
-    radial-gradient(760px circle at 92% 4%, rgba(251, 146, 60, 0.16), transparent 54%),
-    linear-gradient(180deg, #FFFAF8 0%, #FEF2EC 100%);
-  --bg-sidebar: rgba(255, 255, 255, 0.76);
-  --bg-surface: rgba(255, 255, 255, 0.90);
-  --bg-surface-2: rgba(255, 245, 238, 0.78);
-  --bg-subtle: rgba(254, 229, 215, 0.64);
-  --bg-hover: rgba(249, 115, 22, 0.07);
-  --bg-overlay: rgba(45, 20, 14, 0.24);
-
-  --border: rgba(194, 65, 12, 0.10);
-  --border-strong: rgba(194, 65, 12, 0.20);
-  --border-focus: #F97316;
-
-  --text-1: #1F1715;
-  --text-2: #5C4B45;
-  --text-3: #96817A;
-
-  --accent: #F97316;
-  --accent-hover: #EA580C;
-  --accent-grad: linear-gradient(135deg, #FF5E3A 0%, #FB923C 100%);
-  --accent-shadow: 0 6px 18px rgba(249, 115, 22, 0.28), 0 1px 2px rgba(249, 115, 22, 0.18);
-  --accent-fg: #FFFFFF;
-  --accent-soft: rgba(249, 115, 22, 0.11);
-  --accent-soft-2: rgba(249, 115, 22, 0.19);
-
-  --success: #10B981;
-  --success-soft: rgba(16, 185, 129, 0.12);
-  --warn: #D97706;
-  --warn-soft: rgba(245, 158, 11, 0.13);
-  --danger: #E11D48;
-  --danger-soft: rgba(225, 29, 72, 0.11);
-  --info: #0284C7;
-  --info-soft: rgba(14, 165, 233, 0.12);
-
-  --shadow-card: 0 4px 20px rgba(194, 65, 12, 0.055), 0 1px 2px rgba(31, 23, 21, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --shadow-card-hover: 0 10px 28px rgba(249, 115, 22, 0.11), inset 0 1px 0 #FFFFFF;
-  --shadow-pop: 0 22px 54px rgba(31, 23, 21, 0.15), 0 2px 8px rgba(194, 65, 12, 0.08);
-  --shadow-thumb: 0 2px 6px rgba(194, 65, 12, 0.14);
-
-  --chart-grid: rgba(194, 65, 12, 0.075);
-  --chart-axis: #96817A;
-  --chart-line: #F97316;
-  --chart-fill-top: rgba(249, 115, 22, 0.22);
-  --chart-fill-bot: rgba(249, 115, 22, 0.01);
-  --chart-target: #0EA5E9;
-  --chart-pace: #EC4899;
-  --chart-pace-fill: rgba(236, 72, 153, 0.17);
-  --chart-bar: #F97316;
-  --chart-bar-muted: #EDD8CE;
-  --chart-bar-over: #E11D48;
-  --chart-slot-1: #FF5E3A;
-  --chart-slot-2: #F59E0B;
-  --chart-slot-3: #10B981;
-  --chart-slot-4: #8B5CF6;
-
-  --toast-bg: rgba(255, 255, 255, 0.97);
-  --toast-fg: #1F1715;
-  --toast-border: rgba(249, 115, 22, 0.20);
-  --toast-shadow: 0 14px 36px rgba(194, 65, 12, 0.14);
-  --toast-accent: #EA580C;
-}
-
-/* ==========================================================================
-   4. 极光深空（aurora）：小米健康×Whoop 炫彩霓虹活力暗黑
-   ========================================================================== */
-:root[data-theme="aurora"] {
-  color-scheme: dark;
-  --bg-canvas: #090E1A;
-  --bg-canvas-grad:
-    radial-gradient(860px circle at 14% -8%, rgba(34, 211, 238, 0.15), transparent 52%),
-    radial-gradient(760px circle at 88% 6%, rgba(139, 92, 246, 0.14), transparent 52%),
-    radial-gradient(620px circle at 50% 100%, rgba(16, 185, 129, 0.08), transparent 55%),
-    linear-gradient(180deg, #0A101F 0%, #070B14 100%);
-  --bg-sidebar: rgba(13, 20, 35, 0.84);
-  --bg-surface: rgba(18, 27, 46, 0.86);
-  --bg-surface-2: rgba(24, 36, 60, 0.78);
-  --bg-subtle: rgba(33, 48, 78, 0.72);
-  --bg-hover: rgba(56, 189, 248, 0.08);
-  --bg-overlay: rgba(2, 6, 16, 0.64);
-
-  --border: rgba(148, 163, 184, 0.13);
-  --border-strong: rgba(148, 163, 184, 0.25);
-  --border-focus: #22D3EE;
-
-  --text-1: #F1F5F9;
-  --text-2: #9FB1CA;
-  --text-3: #687B98;
-
-  --accent: #22D3EE;
-  --accent-hover: #06B6D4;
-  --accent-grad: linear-gradient(135deg, #22D3EE 0%, #34D399 100%);
-  --accent-shadow: 0 6px 20px rgba(34, 211, 238, 0.26);
-  --accent-fg: #04212B;
-  --accent-soft: rgba(34, 211, 238, 0.14);
-  --accent-soft-2: rgba(34, 211, 238, 0.24);
-
-  --success: #34D399;
-  --success-soft: rgba(52, 211, 153, 0.15);
-  --warn: #FB923C;
-  --warn-soft: rgba(251, 146, 60, 0.16);
-  --danger: #FB7185;
-  --danger-soft: rgba(251, 113, 133, 0.16);
-  --info: #38BDF8;
-  --info-soft: rgba(56, 189, 248, 0.16);
-
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 10px 28px rgba(0, 0, 0, 0.34);
-  --shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 36px rgba(0, 0, 0, 0.44);
-  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 26px 68px rgba(0, 0, 0, 0.68);
-  --shadow-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.45);
-
-  --chart-grid: rgba(148, 163, 184, 0.085);
-  --chart-axis: #7084A2;
-  --chart-line: #22D3EE;
-  --chart-fill-top: rgba(34, 211, 238, 0.26);
-  --chart-fill-bot: rgba(52, 211, 153, 0.01);
-  --chart-target: #FB923C;
-  --chart-pace: #38BDF8;
-  --chart-pace-fill: rgba(56, 189, 248, 0.22);
-  --chart-bar: #34D399;
-  --chart-bar-muted: #24334E;
-  --chart-bar-over: #FB7185;
-  --chart-slot-1: #22D3EE;
-  --chart-slot-2: #34D399;
-  --chart-slot-3: #FBBF24;
-  --chart-slot-4: #C084FC;
-
-  --toast-bg: rgba(20, 31, 52, 0.96);
-  --toast-fg: #F1F5F9;
-  --toast-border: rgba(56, 189, 248, 0.22);
-  --toast-shadow: 0 16px 42px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.09);
-  --toast-accent: #22D3EE;
-}
-
-/* ==========================================================================
-   5. 静谧曜黑（obsidian）：经典极简深空暗黑（保留备选）
+   2. 精密黑（obsidian · 深色模式）：精密仪器级深空暗黑 + 100% 实心弹窗
    ========================================================================== */
 :root[data-theme="obsidian"] {
   color-scheme: dark;
   --bg-canvas: #0B0C0E;
-  --bg-canvas-grad: linear-gradient(180deg, #0D0F13 0%, #090A0C 100%);
+  --bg-canvas-grad:
+    radial-gradient(760px circle at 14% -6%, rgba(52, 211, 153, 0.065), transparent 52%),
+    radial-gradient(640px circle at 88% 8%, rgba(56, 189, 248, 0.05), transparent 52%),
+    linear-gradient(180deg, #0D0F13 0%, #090A0C 100%);
   --bg-sidebar: #101216;
-  --bg-surface: #15171C;
-  --bg-surface-2: #191C22;
-  --bg-subtle: #1D2129;
-  --bg-hover: rgba(255, 255, 255, 0.05);
-  --bg-overlay: rgba(0, 0, 0, 0.62);
+  --bg-surface: #15181E;
+  --bg-surface-2: #1A1E26;
+  --bg-subtle: #20252F;
+  --bg-modal: #161A21;
+  --bg-modal-footer: #1B2028;
+  --bg-input: #11141A;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-overlay: rgba(0, 0, 0, 0.68);
 
-  --border: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.085);
   --border-strong: rgba(255, 255, 255, 0.18);
   --border-focus: #34D399;
 
-  --text-1: #F4F5F7;
-  --text-2: #A1A8B5;
-  --text-3: #6C7382;
+  --text-1: #F4F6F9;
+  --text-2: #A3ABB8;
+  --text-3: #6D7585;
 
   --accent: #34D399;
   --accent-hover: #24B883;
-  --accent-grad: linear-gradient(135deg, #34D399 0%, #10B981 100%);
-  --accent-shadow: 0 4px 16px rgba(52, 211, 153, 0.20);
-  --accent-fg: #05261C;
-  --accent-soft: rgba(52, 211, 153, 0.13);
-  --accent-soft-2: rgba(52, 211, 153, 0.22);
+  --accent-grad: linear-gradient(135deg, #2DD4A0 0%, #10B981 100%);
+  --accent-grad-hover: linear-gradient(135deg, #3EE0AD 0%, #16C68C 100%);
+  --accent-shadow: 0 6px 18px rgba(52, 211, 153, 0.22);
+  --accent-fg: #04241A;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --accent-soft-2: rgba(52, 211, 153, 0.24);
 
   --success: #34D399;
-  --success-soft: rgba(52, 211, 153, 0.13);
+  --success-soft: rgba(52, 211, 153, 0.14);
   --warn: #FBBF24;
-  --warn-soft: rgba(251, 191, 36, 0.13);
-  --danger: #F87171;
-  --danger-soft: rgba(248, 113, 113, 0.14);
-  --info: #60A5FA;
-  --info-soft: rgba(96, 165, 250, 0.14);
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --danger: #F43F5E;
+  --danger-hover: #E11D48;
+  --danger-soft: rgba(244, 63, 94, 0.16);
+  --info: #38BDF8;
+  --info-soft: rgba(56, 189, 248, 0.15);
 
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 8px 24px rgba(0, 0, 0, 0.28);
-  --shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 30px rgba(0, 0, 0, 0.38);
-  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 64px rgba(0, 0, 0, 0.65);
-  --shadow-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 4px rgba(0, 0, 0, 0.45);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.30);
+  --shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 32px rgba(0, 0, 0, 0.40);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 28px 70px rgba(0, 0, 0, 0.72);
+  --shadow-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 5px rgba(0, 0, 0, 0.45);
 
-  --chart-grid: rgba(255, 255, 255, 0.06);
-  --chart-axis: #6C7382;
+  --chart-grid: rgba(255, 255, 255, 0.065);
+  --chart-axis: #6D7585;
   --chart-line: #34D399;
-  --chart-fill-top: rgba(52, 211, 153, 0.22);
+  --chart-fill-top: rgba(52, 211, 153, 0.24);
   --chart-fill-bot: rgba(52, 211, 153, 0.01);
   --chart-target: #FBBF24;
-  --chart-pace: #60A5FA;
-  --chart-pace-fill: rgba(96, 165, 250, 0.18);
+  --chart-pace: #38BDF8;
+  --chart-pace-fill: rgba(56, 189, 248, 0.19);
   --chart-bar: #34D399;
-  --chart-bar-muted: #262B36;
-  --chart-bar-over: #F87171;
+  --chart-bar-muted: #262C38;
+  --chart-bar-over: #FB7185;
   --chart-slot-1: #34D399;
-  --chart-slot-2: #60A5FA;
+  --chart-slot-2: #38BDF8;
   --chart-slot-3: #FBBF24;
-  --chart-slot-4: #9CA3AF;
+  --chart-slot-4: #818CF8;
 
-  --toast-bg: rgba(28, 32, 40, 0.98);
-  --toast-fg: #F4F5F7;
-  --toast-border: rgba(255, 255, 255, 0.13);
-  --toast-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --toast-bg: #1B2029;
+  --toast-fg: #F4F6F9;
+  --toast-border: rgba(255, 255, 255, 0.14);
+  --toast-shadow: 0 18px 44px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --toast-accent: #34D399;
 }

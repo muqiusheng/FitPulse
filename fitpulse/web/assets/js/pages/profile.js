@@ -267,20 +267,22 @@ export async function renderProfilePage(root, app) {
         <div class="card-head">
           <h2 class="card-title card-title-row">
             <span class="card-title-icon info">${icon("sun", 15)}</span>
-            <span>界面主题风格（5 套可选）</span>
+            <span>外观主题（晨雾薄荷 / 精密黑）</span>
           </h2>
-          <span class="pill pill-accent" id="profileThemeTag">${escapeHtml((app.themes || []).find((t) => t.id === app.theme)?.name || "晴空冰川")}</span>
+          <span class="pill pill-accent" id="profileThemeTag">${escapeHtml((app.themes || []).find((t) => t.id === app.theme)?.name || "晨雾薄荷")}</span>
         </div>
-        <div class="export-format-grid" id="profileThemeGrid">
+        <div class="grid-2" id="profileThemeGrid">
           ${(app.themes || [])
             .map(
               (t) => `
-              <button type="button" class="export-fmt-btn ${t.id === app.theme ? "active" : ""}" data-profile-theme="${t.id}" style="padding:12px 8px;">
-                <span style="width:36px;height:20px;border-radius:999px;background:${t.swatchBg};display:inline-grid;place-items:center;border:1px solid var(--border-strong);">
-                  <span style="width:9px;height:9px;border-radius:999px;background:${t.swatchAccent};box-shadow:0 0 0 1.5px rgba(255,255,255,0.85);"></span>
+              <button type="button" class="export-fmt-btn ${t.id === app.theme ? "active" : ""}" data-profile-theme="${t.id}" style="flex-direction:row;justify-content:flex-start;padding:13px 16px;gap:12px;">
+                <span style="width:42px;height:24px;border-radius:999px;background:${t.swatchBg};display:inline-grid;place-items:center;border:1px solid var(--border-strong);flex-shrink:0;">
+                  <span style="width:10px;height:10px;border-radius:999px;background:${t.swatchAccent};box-shadow:0 0 0 1.5px rgba(255,255,255,0.85);"></span>
                 </span>
-                <span class="export-fmt-name">${escapeHtml(t.name)}</span>
-                <span class="export-fmt-ext">${escapeHtml(t.tag)}</span>
+                <span style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
+                  <span class="export-fmt-name">${escapeHtml(t.name)}</span>
+                  <span class="export-fmt-ext">${escapeHtml(t.tag)}</span>
+                </span>
               </button>`
             )
             .join("")}
@@ -317,19 +319,32 @@ export async function renderProfilePage(root, app) {
   root.querySelectorAll("[data-quick-exp]").forEach((btn) => {
     btn.addEventListener("click", () => openExportModal(app, { format: btn.dataset.quickExp }));
   });
+  const syncProfileThemeUI = (id) => {
+    root.querySelectorAll("[data-profile-theme]").forEach((b) =>
+      b.classList.toggle("active", b.dataset.profileTheme === id)
+    );
+    const picked = (app.themes || []).find((t) => t.id === id);
+    const tagEl = root.querySelector("#profileThemeTag");
+    if (tagEl && picked) tagEl.textContent = picked.name;
+  };
   root.querySelectorAll("[data-profile-theme]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = btn.dataset.profileTheme;
       app.setTheme(id);
-      root.querySelectorAll("[data-profile-theme]").forEach((b) =>
-        b.classList.toggle("active", b.dataset.profileTheme === id)
-      );
+      syncProfileThemeUI(id);
       const picked = (app.themes || []).find((t) => t.id === id);
-      const tagEl = root.querySelector("#profileThemeTag");
-      if (tagEl && picked) tagEl.textContent = picked.name;
       if (picked) showToast(`已切换为「${picked.name}」主题`, { tone: "info", duration: 2200 });
     });
   });
+  const themeGrid = root.querySelector("#profileThemeGrid");
+  const onExternalThemeChange = (e) => {
+    if (!themeGrid || !document.body.contains(themeGrid)) {
+      window.removeEventListener("fitpulse:theme-change", onExternalThemeChange);
+      return;
+    }
+    syncProfileThemeUI(e.detail?.theme || app.theme);
+  };
+  window.addEventListener("fitpulse:theme-change", onExternalThemeChange);
 
   // 目标开关联动
   const bindToggle = (chkId, boxId) => {

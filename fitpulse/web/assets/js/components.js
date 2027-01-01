@@ -968,8 +968,9 @@ export async function openExportModal(app, initialOptions = {}) {
         };
       }
 
-      // 方式 1：浏览器 / Qt 原生另存为下载
-      card.querySelector("#btnExportDownload").addEventListener("click", () => {
+      // 方式 1：先通过 fetch 安全校验与拉取二进制，再通过 Blob URL 另存为，绝不触发主帧导航白屏
+      const dlBtn = card.querySelector("#btnExportDownload");
+      dlBtn.addEventListener("click", async () => {
         const params = resolveExportParams();
         if (!params) return;
         const url = api.buildExportUrl({
@@ -978,13 +979,51 @@ export async function openExportModal(app, initialOptions = {}) {
           end: params.end,
           modules: params.modules ? params.modules.join(",") : null,
         });
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        showToast("已开始生成并导出文件", { tone: "success" });
+        dlBtn.disabled = true;
+        try {
+          const resp = await fetch(url, { cache: "no-store" });
+          if (!resp.ok) {
+            let msg = `导出失败 (${resp.status})`;
+            try {
+              const errJson = await resp.json();
+              if (errJson?.error?.message) msg = errJson.error.message;
+            } catch {
+              // 忽略非 JSON 错误体
+            }
+            showToast(msg, { tone: "warn" });
+            return;
+          }
+          const blob = await resp.blob();
+          const disp = resp.headers.get("Content-Disposition") || "";
+          const utfMatch = disp.match(/filename\*=UTF-8''([^;]+)/i);
+          const asciiMatch = disp.match(/filename="([^"]+)"/i);
+          const extFallback =
+            params.format === "sqlite"
+              ? "db"
+              : params.format === "csv" && params.modules && params.modules.length > 1
+                ? "zip"
+                : params.format;
+          const filename = utfMatch
+            ? decodeURIComponent(utfMatch[1])
+            : asciiMatch
+              ? asciiMatch[1]
+              : `FitPulse_export.${extFallback}`;
+
+          const objUrl = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = objUrl;
+          link.download = filename;
+          link.style.display = "none";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+          showToast(`已生成 ${filename}`, { tone: "success" });
+        } catch (err) {
+          showToast(err.message || "导出文件失败", { tone: "warn" });
+        } finally {
+          dlBtn.disabled = false;
+        }
       });
 
       // 方式 2：一键保存到本地 exports 目录并可定位文件
@@ -1360,17 +1399,14 @@ export function openCommandPalette(app) {
       keywords: "export csv excel xlsx json txt sqlite 导出 备份",
       run: () => openExportModal(app),
     },
-    ...(app.themes || []).map((t) => ({
-      group: "外观主题",
-      title: `主题 · ${t.name}`,
-      sub: t.id === app.theme ? "当前使用" : t.tag,
-      iconName: t.isDark ? "moon" : "sun",
-      keywords: `theme ${t.id} ${t.name} ${t.tag} 主题 皮肤 白天 夜间 冰川 薄荷 西柚 极光 暗黑`,
-      run: () => {
-        app.setTheme(t.id);
-        showToast(`已切换为「${t.name}」主题`, { tone: "info", duration: 2200 });
-      },
-    })),
+    {
+      group: "快捷操作",
+      title: app.theme === "mint" ? "切换为精密黑（深色）" : "切换为晨雾薄荷（浅色）",
+      sub: "晨雾薄荷 ↔ 精密黑",
+      iconName: app.theme === "mint" ? "moon" : "sun",
+      keywords: "theme dark light mint obsidian 主题 白天 夜间 薄荷 精密黑 深色 浅色",
+      run: () => app.setTheme(app.theme === "mint" ? "obsidian" : "mint"),
+    },
     ...app.navItems.map((nav) => ({
       group: "页面导航",
       title: `前往 · ${nav.label}`,

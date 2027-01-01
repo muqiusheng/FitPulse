@@ -301,25 +301,32 @@ export async function renderWorkoutsPage(root, app) {
 
   host.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
       const wid = Number(btn.dataset.del);
       const backup = data.items.find((w) => w.id === wid);
-      await api.deleteWorkout(wid);
-      await app.refreshCurrentPage();
-      showToast(`已删除 ${backup?.day || ""} ${KIND_LABELS[backup?.kind] || "运动"}记录`, {
-        undoLabel: "撤销",
-        onUndo: async () => {
-          if (!backup) return;
-          await api.addWorkout({
-            day: backup.day,
-            kind: backup.kind,
-            minutes: backup.minutes,
-            km: backup.km,
-            kcal: backup.kcal,
-          });
-          await app.refreshCurrentPage();
-          showToast("已恢复运动记录");
-        },
-      });
+      try {
+        await api.deleteWorkout(wid);
+        await app.refreshCurrentPage();
+        showToast(`已删除 ${backup?.day || ""} ${KIND_LABELS[backup?.kind] || "运动"}记录`, {
+          undoLabel: "撤销",
+          onUndo: async () => {
+            if (!backup) return;
+            await api.addWorkout({
+              day: backup.day,
+              kind: backup.kind,
+              minutes: backup.minutes,
+              km: backup.km,
+              kcal: backup.kcal,
+            });
+            await app.refreshCurrentPage();
+            showToast("已恢复运动记录");
+          },
+        });
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || "删除失败", { tone: "warn" });
+      }
     });
   });
 }

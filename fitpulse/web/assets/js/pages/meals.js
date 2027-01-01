@@ -406,26 +406,33 @@ function bindMealRowActions(root, items, app) {
 
   root.querySelectorAll("[data-del-meal]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
       const mid = Number(btn.dataset.delMeal);
       const backup = items.find((m) => m.id === mid);
-      await api.deleteMeal(mid);
-      await app.refreshCurrentPage();
-      showToast(`已删除「${backup?.food || "饮食记录"}」`, {
-        undoLabel: "撤销",
-        onUndo: async () => {
-          if (!backup) return;
-          await api.addMeal({
-            day: backup.day,
-            slot: backup.slot,
-            food: backup.food,
-            quantity: backup.quantity,
-            unit: backup.unit,
-            kcal: backup.kcal,
-          });
-          await app.refreshCurrentPage();
-          showToast("已恢复该饮食记录");
-        },
-      });
+      try {
+        await api.deleteMeal(mid);
+        await app.refreshCurrentPage();
+        showToast(`已删除「${backup?.food || "饮食记录"}」`, {
+          undoLabel: "撤销",
+          onUndo: async () => {
+            if (!backup) return;
+            await api.addMeal({
+              day: backup.day,
+              slot: backup.slot,
+              food: backup.food,
+              quantity: backup.quantity,
+              unit: backup.unit,
+              kcal: backup.kcal,
+            });
+            await app.refreshCurrentPage();
+            showToast("已恢复该饮食记录");
+          },
+        });
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || "删除失败", { tone: "warn" });
+      }
     });
   });
 }

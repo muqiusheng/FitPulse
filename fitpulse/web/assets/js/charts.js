@@ -13,6 +13,10 @@ function uid(prefix) {
   return `${prefix}_${_uid++}`;
 }
 
+function isViewportScrolling() {
+  return document.documentElement.dataset.scrolling === "true";
+}
+
 function renderEmptyChart(container, title, desc) {
   container.innerHTML = `
     <div class="empty-state" style="padding:28px 16px;">
@@ -215,7 +219,10 @@ export function renderWeightChart(container, series, options = {}) {
     tip.classList.add("visible");
   }
 
-  hit.addEventListener("mousemove", (e) => updateHover(e.clientX));
+  hit.addEventListener("mousemove", (e) => {
+    if (isViewportScrolling()) return;
+    updateHover(e.clientX);
+  });
   hit.addEventListener("mouseleave", () => {
     hoverLayer.style.display = "none";
     tip.classList.remove("visible");
@@ -412,6 +419,7 @@ export function renderPaceChart(container, paceByDay, options = {}) {
   const tip = stage.querySelector(".chart-tooltip");
 
   hit.addEventListener("mousemove", (e) => {
+    if (isViewportScrolling()) return;
     const rect = svg.getBoundingClientRect();
     const relX = ((e.clientX - rect.left) / rect.width) * W;
     let best = pts[0];
@@ -539,6 +547,7 @@ export function renderIntakeBars(container, intakeByDay, dailyKcalGoal = null, o
   const tip = stage.querySelector(".chart-tooltip");
 
   hit.addEventListener("mousemove", (e) => {
+    if (isViewportScrolling()) return;
     const rect = svg.getBoundingClientRect();
     const relX = ((e.clientX - rect.left) / rect.width) * W;
     const idx = Math.max(0, Math.min(n - 1, Math.floor((relX - padL) / slotW)));
@@ -783,6 +792,7 @@ export function renderEnergyBalanceChart(container, energyByDay, options = {}) {
   const tip = stage.querySelector(".chart-tooltip");
 
   hit.addEventListener("mousemove", (e) => {
+    if (isViewportScrolling()) return;
     const rect = svg.getBoundingClientRect();
     const relX = ((e.clientX - rect.left) / rect.width) * W;
     const idx = Math.max(0, Math.min(n - 1, Math.floor((relX - padL) / slotW)));
@@ -895,6 +905,7 @@ export function renderWeekdayChart(container, weekdayDist, options = {}) {
   const tip = stage.querySelector(".chart-tooltip");
 
   hit.addEventListener("mousemove", (e) => {
+    if (isViewportScrolling()) return;
     const rect = svg.getBoundingClientRect();
     const relX = ((e.clientX - rect.left) / rect.width) * W;
     const idx = Math.max(0, Math.min(6, Math.floor((relX - padL) / slotW)));
@@ -920,14 +931,14 @@ export function renderWeekdayChart(container, weekdayDist, options = {}) {
 }
 
 /**
- * 9. 多维健康精密刻度同心活力环（支持 4 圈核心版与 5 圈版，双向悬停高亮）
+ * 9. 多维健康精密刻度同心活力环（和谐高级 4 色光谱 + 入场丝滑展开 + 防抖柔滑联动）
  */
 export const VITALITY_RING_STYLES_BY_KEY = {
-  activity: { key: "activity", from: "#FF512F", to: "#FF8A3D", solid: "#FF6B35", icon: "flame" },
-  nutrition: { key: "nutrition", from: "#1C9CFF", to: "#38DEF7", solid: "#24B8FA", icon: "utensils" },
-  balance: { key: "balance", from: "#1AD97E", to: "#8CEB34", solid: "#22D46A", icon: "zap" },
-  weight_trend: { key: "weight_trend", from: "#8B5CF6", to: "#C084FC", solid: "#9D6BFF", icon: "trendingDown" },
-  diversity: { key: "diversity", from: "#F59E0B", to: "#FDE047", solid: "#F59E0B", icon: "layers" },
+  activity: { key: "activity", from: "#059669", to: "#34D399", solid: "#10B981", icon: "flame" },
+  nutrition: { key: "nutrition", from: "#0284C7", to: "#38BDF8", solid: "#0EA5E9", icon: "utensils" },
+  balance: { key: "balance", from: "#D97706", to: "#FBBF24", solid: "#F59E0B", icon: "zap" },
+  weight_trend: { key: "weight_trend", from: "#4F46E5", to: "#818CF8", solid: "#6366F1", icon: "trendingDown" },
+  diversity: { key: "diversity", from: "#0D9488", to: "#2DD4BF", solid: "#14B8A6", icon: "layers" },
 };
 
 export const VITALITY_RING_STYLES = [
@@ -963,9 +974,9 @@ export function renderConcentricActivityRings(
   const cx = size / 2;
   const cy = size / 2;
   const isFour = dims.length <= 4;
-  const radii = isFour ? [126, 102, 78, 54] : [130, 110, 90, 70, 50];
-  const tickCounts = isFour ? [80, 68, 54, 40] : [84, 72, 60, 48, 36];
-  const strokeW = isFour ? 16 : 13.5;
+  const radii = isFour ? [124, 100, 76, 52] : [128, 108, 88, 68, 48];
+  const tickCounts = isFour ? [72, 60, 48, 36] : [80, 68, 56, 44, 34];
+  const strokeW = isFour ? 15.5 : 13;
 
   const defs = dims
     .map((d, idx) => {
@@ -982,41 +993,45 @@ export function renderConcentricActivityRings(
     })
     .join("");
 
+  const animateRings = !window.qt?.webChannelTransport;
+  const arcTargets = [];
   const ringsMarkup = dims
     .map((d, idx) => {
       const r = radii[idx] || 44;
       const ticks = tickCounts[idx] || 36;
-      const innerR = r - strokeW * 0.48;
-      const outerR = r + strokeW * 0.48;
+      const innerR = r - strokeW * 0.44;
+      const outerR = r + strokeW * 0.44;
       const lines = [];
       for (let t = 0; t < ticks; t++) {
         const angle = (t / ticks) * Math.PI * 2 - Math.PI / 2;
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
         lines.push(
-          `<line x1="${(cx + innerR * cos).toFixed(1)}" y1="${(cy + innerR * sin).toFixed(1)}" x2="${(cx + outerR * cos).toFixed(1)}" y2="${(cy + outerR * sin).toFixed(1)}" stroke="${d._style.solid}" stroke-width="1.4" stroke-linecap="round" opacity="0.22" />`
+          `<line x1="${(cx + innerR * cos).toFixed(1)}" y1="${(cy + innerR * sin).toFixed(1)}" x2="${(cx + outerR * cos).toFixed(1)}" y2="${(cy + outerR * sin).toFixed(1)}" stroke="${d._style.solid}" stroke-width="1.35" stroke-linecap="round" opacity="0.18" />`
         );
       }
 
       const C = 2 * Math.PI * r;
       const rawScore = Math.max(0, Math.min(100, Number(d.score || 0)));
-      const frac = rawScore <= 0 ? 0 : rawScore >= 100 ? 0.996 : Math.max(0.035, rawScore / 100);
-      const dashLen = frac * C;
+      const frac = rawScore <= 0 ? 0 : rawScore >= 100 ? 0.996 : Math.max(0.04, rawScore / 100);
+      const targetOffset = C * (1 - frac);
+      arcTargets.push({ idx, targetOffset, hasArc: rawScore > 0 });
 
       return `
-        <g class="vitality-ring-group" data-ring-idx="${idx}" style="cursor:pointer;transition:opacity 180ms ease;">
+        <g class="vitality-ring-group" data-ring-idx="${idx}" style="cursor:pointer;">
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${d._style.solid}" stroke-width="${strokeW}" opacity="0.065" />
           <g class="vitality-ticks">${lines.join("")}</g>
           ${
             rawScore > 0
-              ? `<circle class="vitality-arc" cx="${cx}" cy="${cy}" r="${r}"
+              ? `<circle class="vitality-arc" data-arc-idx="${idx}" cx="${cx}" cy="${cy}" r="${r}"
                   fill="none" stroke="url(#${d._gid})" stroke-width="${strokeW}"
                   stroke-linecap="round"
-                  stroke-dasharray="${dashLen.toFixed(2)} ${(C - dashLen + 4).toFixed(2)}"
-                  transform="rotate(-90 ${cx} ${cy})"
-                  style="transition:stroke-width 180ms var(--ease-out-expo), opacity 180ms ease;" />`
+                  stroke-dasharray="${C.toFixed(2)}"
+                  stroke-dashoffset="${(animateRings ? C : targetOffset).toFixed(2)}"
+                  transform="rotate(-90 ${cx} ${cy})" />`
               : ""
           }
-          <circle cx="${cx}" cy="${(cy - r).toFixed(1)}" r="3.1" fill="${rawScore > 0 ? "#FFFFFF" : d._style.solid}" opacity="${rawScore > 0 ? "0.94" : "0.42"}" style="pointer-events:none;" />
+          <circle cx="${cx}" cy="${(cy - r).toFixed(1)}" r="2.8" fill="${rawScore > 0 ? "#FFFFFF" : d._style.solid}" opacity="${rawScore > 0 ? "0.94" : "0.35"}" style="pointer-events:none;" />
           <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="transparent" stroke-width="${strokeW + 6}" />
         </g>
       `;
@@ -1036,21 +1051,34 @@ export function renderConcentricActivityRings(
     </div>
   `;
 
+  // 桌面端直接绘制最终进度，避免首屏强制布局和逐帧重绘。
+  if (animateRings) {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        arcTargets.forEach(({ idx, targetOffset, hasArc }) => {
+          if (!hasArc) return;
+          const arc = container.querySelector(`[data-arc-idx="${idx}"]`);
+          if (!arc) return;
+          arc.style.transitionDelay = `${idx * 65}ms`;
+          arc.style.strokeDashoffset = targetOffset.toFixed(2);
+        });
+      });
+    });
+  }
+
   const groups = container.querySelectorAll(".vitality-ring-group");
   const centerVal = container.querySelector(".vitality-center-val");
   const centerLbl = container.querySelector(".vitality-center-lbl");
+  let activeIdx = -1;
+  let leaveTimer = null;
 
-  function highlight(idx, emit = false) {
+  function applyHighlight(idx) {
+    if (idx === activeIdx) return;
+    activeIdx = idx;
     groups.forEach((g, i) => {
-      const arc = g.querySelector(".vitality-arc");
-      if (idx === -1) {
-        g.style.opacity = "1";
-        if (arc) arc.setAttribute("stroke-width", String(strokeW));
-      } else {
-        g.style.opacity = i === idx ? "1" : "0.26";
-        if (arc) arc.setAttribute("stroke-width", i === idx ? String(strokeW + 2) : String(strokeW));
-      }
+      g.style.opacity = idx < 0 || i === idx ? "1" : "0.45";
     });
+
     if (idx === -1) {
       centerVal.textContent = String(totalScore);
       centerLbl.textContent = grade || "";
@@ -1061,18 +1089,42 @@ export function renderConcentricActivityRings(
       centerLbl.textContent = item.label;
       centerLbl.style.color = item._style.solid;
     }
-    if (emit && typeof onHover === "function") {
+
+    if (typeof onHover === "function") {
       onHover(idx);
     }
   }
 
+  // 滚动时鼠标可能一直留在圆环内，不能依赖 mouseleave 恢复总分。
+  container.addEventListener("fitpulse:scrollstart", () => {
+    clearTimeout(leaveTimer);
+    leaveTimer = null;
+    applyHighlight(-1);
+  });
+
+  function scheduleHighlight(idx) {
+    if (isViewportScrolling()) return;
+    if (leaveTimer) {
+      clearTimeout(leaveTimer);
+      leaveTimer = null;
+    }
+    if (idx === -1) {
+      // 55ms 防抖：鼠标滑过卡片间隙或相邻圆环时不闪跳
+      leaveTimer = setTimeout(() => applyHighlight(-1), 55);
+    } else {
+      applyHighlight(idx);
+    }
+  }
+
   groups.forEach((g) => {
-    g.addEventListener("mouseenter", () => highlight(Number(g.dataset.ringIdx), true));
-    g.addEventListener("mouseleave", () => highlight(-1, true));
+    const highlight = () => scheduleHighlight(Number(g.dataset.ringIdx));
+    g.addEventListener("mouseenter", highlight);
+    g.addEventListener("mousemove", highlight);
+    g.addEventListener("mouseleave", () => scheduleHighlight(-1));
   });
 
   return {
-    highlight: (idx) => highlight(idx, false),
+    highlight: (idx) => scheduleHighlight(idx),
   };
 }
 
@@ -1414,6 +1466,7 @@ export function renderWeeklyComboChart(container, weeklyStats, metric = "minutes
   const tip = stage.querySelector(".chart-tooltip");
 
   hit.addEventListener("mousemove", (e) => {
+    if (isViewportScrolling()) return;
     const rect = svg.getBoundingClientRect();
     const relX = ((e.clientX - rect.left) / rect.width) * W;
     const idx = Math.max(0, Math.min(n - 1, Math.floor((relX - padL) / slotW)));

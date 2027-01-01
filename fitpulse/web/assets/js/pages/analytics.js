@@ -344,19 +344,54 @@ export async function renderAnalyticsPage(root, app) {
     })
   );
 
-  // 健康摘要状态筛选
-  root.querySelectorAll("[data-sf]").forEach((btn) => {
+  // 健康摘要状态筛选：原地局部刷新卡片网格，杜绝整页 DOM 重建引发滚动跳动
+  const summaryGrid = root.querySelector("#summaryChangeGrid");
+  const filterBtns = root.querySelectorAll("[data-sf]");
+
+  function renderSummaryCards(filterKey) {
+    if (!summaryGrid) return;
+    const list =
+      filterKey === "all"
+        ? summaryItems
+        : summaryItems.filter((it) => it.status === filterKey);
+    if (!list.length) {
+      summaryGrid.innerHTML = `<div class="empty-state" style="grid-column:span 2;padding:24px;"><div class="empty-state-desc">当前筛选分类下暂无变化项</div></div>`;
+      return;
+    }
+    summaryGrid.innerHTML = list
+      .map((it, idx) => {
+        const col = (SUMMARY_COLORS[it.color] || SUMMARY_COLORS.green).solid;
+        const pillTone = it.status === "attention" ? "pill-warn" : "pill-accent";
+        return `
+          <article class="summary-change-card">
+            <div class="summary-card-head">
+              <span class="summary-card-cat">
+                <span class="summary-cat-icon" style="background:${col};">${icon(it.icon || "activity", 13)}</span>
+                <span>${escapeHtml(it.category)}</span>
+              </span>
+              <span class="pill ${pillTone}">${escapeHtml(it.status_label)}</span>
+            </div>
+            <div class="summary-card-headline">${escapeHtml(it.headline)}</div>
+            <div class="summary-mini-host" data-mini-idx="${idx}"></div>
+          </article>`;
+      })
+      .join("");
+    summaryGrid.querySelectorAll("[data-mini-idx]").forEach((host) => {
+      const item = list[Number(host.dataset.miniIdx)];
+      if (item) renderSummaryMiniChart(host, item);
+    });
+  }
+
+  filterBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       state.summaryFilter = btn.dataset.sf;
-      app.refreshCurrentPage();
+      filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      renderSummaryCards(state.summaryFilter);
     });
   });
 
-  // 渲染健康摘要所有对比微图
-  root.querySelectorAll("[data-mini-idx]").forEach((host) => {
-    const item = visibleSummaryItems[Number(host.dataset.miniIdx)];
-    if (item) renderSummaryMiniChart(host, item);
-  });
+  // 初始渲染健康摘要所有对比微图
+  renderSummaryCards(state.summaryFilter);
 
   // 渲染 8 张核心矢量图
   renderActiveMatrix(root.querySelector("#chActive"), {

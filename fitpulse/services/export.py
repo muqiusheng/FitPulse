@@ -12,7 +12,7 @@ import sys
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
-from itertools import count
+from itertools import count, zip_longest
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -198,7 +198,7 @@ def _csv_payload(tables: dict) -> tuple[bytes, str, str]:
 def _worksheet(rows: list[tuple], *, wrap_summary: bool = False) -> ET.Element:
     sheet = ET.Element('worksheet', xmlns=_MAIN)
     columns = ET.SubElement(sheet, 'cols')
-    for col, values in enumerate(zip(*rows), 1):
+    for col, values in enumerate(zip_longest(*rows), 1):
         width = min(55, max(12, *(len(str(v)) * (2 if not str(v).isascii() else 1) + 2
                                   for v in values)))
         ET.SubElement(columns, 'col', min=str(col), max=str(col), width=str(width), customWidth='1')
@@ -206,7 +206,9 @@ def _worksheet(rows: list[tuple], *, wrap_summary: bool = False) -> ET.Element:
     for number, values in enumerate(rows, 1):
         row = ET.SubElement(data, 'row', r=str(number))
         if wrap_summary and number > 1:
-            row.set('ht', str(16 * (1 + len(values[2]) // 25)))
+            conclusion = values[2] if len(values) > 2 else None
+            length = len(str(conclusion)) if conclusion is not None else 0
+            row.set('ht', str(min(409, 16 * (1 + length // 25))))
             row.set('customHeight', '1')
         for col, value in enumerate(values):
             if value is None:
