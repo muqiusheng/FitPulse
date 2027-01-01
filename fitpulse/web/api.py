@@ -479,6 +479,7 @@ class FitPulseApiApp:
                 or all_meals.total > 0
             )
             recent_foods = self._extract_recent_foods(recent_meals)
+            deep_30 = svc.deep_analyze(start_30, today)
 
             active_account = self._accounts.active_account()
             return {
@@ -499,6 +500,14 @@ class FitPulseApiApp:
                 "weight_series_30d": [_serialize_weight(w) for w in series_30],
                 "has_any_data": has_any_data,
                 "recent_foods": recent_foods,
+                "vitality": {
+                    "start": start_30.isoformat(),
+                    "end": today.isoformat(),
+                    "total_days": 30,
+                    "health_score": deep_30["health_score"],
+                    "metabolism": deep_30["metabolism"],
+                    "summary": deep_30["summary"],
+                },
             }
 
         return self._with_service(_collect)
@@ -512,12 +521,15 @@ class FitPulseApiApp:
             weights = svc.list_weights(page=1, size=1)
             goals = svc.get_goals()
             progress = svc.get_progress()
+            honors = svc.get_honors()
             return {
                 "today": self._today_fn().isoformat(),
                 "profile": _serialize_profile(profile),
                 "has_weights": weights.total > 0,
                 "goals": _serialize_goals(goals),
                 "progress": _serialize_progress(progress),
+                "personal_records": honors["personal_records"],
+                "achievements": honors["achievements"],
             }
 
         return self._with_service(_collect)

@@ -1,7 +1,7 @@
 /**
  * FitPulse 前端应用主控制器：
- * - 管理当前页面、双主题状态（暖石白昼 stone ↔ 静谧深空暗黑 obsidian）
- * - 管理本地测试账号切换与全局快捷键（Ctrl+K、Alt+1..6、Esc）
+ * - 管理当前页面、双主题状态（晨雾薄荷 mint ↔ 精密黑 obsidian）
+ * - 管理本地测试账号切换、滚动稳定守卫与全局快捷键（Ctrl+K、Alt+1..6、Esc）
  */
 
 import { api, escapeHtml } from "./api.js";
@@ -31,26 +31,50 @@ const NAV_ITEMS = [
   { id: "profile", label: "档案与目标", icon: "user", shortcut: "6", render: renderProfilePage },
 ];
 
+export const THEMES = [
+  {
+    id: "mint",
+    name: "晨雾薄荷",
+    tag: "浅色 · 清透森氧",
+    swatchBg: "linear-gradient(135deg, #E2F8EE 0%, #F4FCF9 55%, #D1FAE5 100%)",
+    swatchAccent: "#10B981",
+    isDark: false,
+  },
+  {
+    id: "obsidian",
+    name: "精密黑",
+    tag: "深色 · 精密暗黑",
+    swatchBg: "linear-gradient(135deg, #0D0F13 0%, #1B2028 100%)",
+    swatchAccent: "#34D399",
+    isDark: true,
+  },
+];
+
 class FitPulseApp {
   constructor() {
     this.navItems = NAV_ITEMS;
+    this.themes = THEMES;
     this.currentPage = "home";
-    this.theme = document.documentElement.getAttribute("data-theme") || "stone";
+    const attrTheme = document.documentElement.getAttribute("data-theme");
+    this.theme = attrTheme === "obsidian" ? "obsidian" : "mint";
     this.today = new Date().toISOString().slice(0, 10);
     this.accounts = [];
     this.activeAccount = null;
     this._renderToken = 0;
+    this._lastWindowWidth = window.innerWidth;
   }
 
   async init() {
     this.mountSidebarChrome();
     this.bindGlobalShortcuts();
+    this.bindScrollGuard();
     this.syncThemeButtons();
+    this.syncDesktopBackground();
 
     try {
       const [meta] = await Promise.all([api.meta(), this.reloadAccounts()]);
       if (meta?.today) this.today = meta.today;
-      await this.navigate("home");
+      await this.navigate("home", { animate: false });
     } catch (err) {
       const root = document.getElementById("pageRoot");
       root.innerHTML = `
@@ -70,7 +94,6 @@ class FitPulseApp {
     document.getElementById("iconSun").innerHTML = icon("sun", 14);
     document.getElementById("iconMoon").innerHTML = icon("moon", 14);
 
-    // 导航菜单（干净呈现图标与名称，不堆砌多余数字角标）
     const navList = document.getElementById("navList");
     navList.innerHTML = this.navItems
       .map(
@@ -88,7 +111,6 @@ class FitPulseApp {
       btn.addEventListener("click", () => this.navigate(btn.dataset.nav));
     });
 
-    // 账号弹窗、命令面板、训练计时器与数据导出中心
     document
       .getElementById("acctSwitcherBtn")
       .addEventListener("click", () => openAccountModal(this));
@@ -102,10 +124,79 @@ class FitPulseApp {
       .getElementById("sidebarExportBtn")
       .addEventListener("click", () => openExportModal(this));
 
-    // 双主题切换（暖石白昼 stone ↔ 静谧深空暗黑 obsidian）
+    // 双主题切换（晨雾薄荷 mint ↔ 精密黑 obsidian）
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
       btn.addEventListener("click", () => this.setTheme(btn.dataset.themeChoice));
     });
+
+    this.mountDesktopWindowControls();
+  }
+
+  mountDesktopWindowControls() {
+    const minBtn = document.getElementById("winBtnMin");
+    const maxBtn = document.getElementById("winBtnMax");
+    const closeBtn = document.getElementById("winBtnClose");
+    const dragZone = document.getElementById("desktopDragZone");
+    const brandBar = document.querySelector(".brand");
+    if (!minBtn || !maxBtn || !closeBtn) return;
+
+    const syncMaxIcon = () => {
+      const isMax = document.documentElement.getAttribute("data-maximized") === "true";
+      maxBtn.innerHTML = icon(isMax ? "winRestore" : "winMax", 13);
+      maxBtn.title = isMax ? "向下还原" : "最大化";
+      this.syncDesktopBackground();
+    };
+
+    minBtn.innerHTML = icon("winMin", 13);
+    closeBtn.innerHTML = icon("x", 14);
+    syncMaxIcon();
+
+    minBtn.addEventListener("click", () => window.fitpulseDesktop?.minimize?.());
+    maxBtn.addEventListener("click", () => window.fitpulseDesktop?.toggleMaximize?.());
+    closeBtn.addEventListener("click", () => window.fitpulseDesktop?.close?.());
+
+    const bindDrag = (el) => {
+      if (!el) return;
+      el.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (e.detail >= 2) return;
+        if (e.target.closest("button, input, select, a")) return;
+        window.fitpulseDesktop?.startDrag?.();
+      });
+      el.addEventListener("dblclick", (e) => {
+        if (e.target.closest("button, input, select, a")) return;
+        window.fitpulseDesktop?.toggleMaximize?.();
+      });
+    };
+    bindDrag(dragZone);
+    bindDrag(brandBar);
+
+    window.addEventListener("fitpulse:window-state", syncMaxIcon);
+  }
+
+  bindScrollGuard() {
+    const viewport = document.getElementById("mainViewport");
+    if (!viewport) return;
+    let scrollTimer = null;
+    viewport.addEventListener(
+      "scroll",
+      () => {
+        if (document.documentElement.dataset.scrolling !== "true") {
+          document.documentElement.dataset.scrolling = "true";
+          viewport.querySelector(".vitality-ring-stage")?.dispatchEvent(new Event("fitpulse:scrollstart"));
+          // 滚轮滚动瞬间立即收起图表悬浮提示，杜绝图表悬停触发重排与视口乱跳
+          document.querySelectorAll(".chart-tooltip.visible").forEach((el) => el.classList.remove("visible"));
+          document.querySelectorAll(".hover-layer, .hover-band").forEach((el) => {
+            el.style.display = "none";
+          });
+        }
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          delete document.documentElement.dataset.scrolling;
+        }, 160);
+      },
+      { passive: true }
+    );
   }
 
   bindGlobalShortcuts() {
@@ -129,34 +220,45 @@ class FitPulseApp {
       }
     });
 
-    // 窗口尺寸变化时轻量重绘当前页图表
+    // 仅当窗口宽度发生实质变化（>=24px）时才重绘图表，防止滚动条微抖引发页面重刷乱跳
     let resizeTimer = null;
     window.addEventListener("resize", () => {
+      const widthDelta = Math.abs(window.innerWidth - this._lastWindowWidth);
+      if (widthDelta < 24) return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (["home", "weights", "analytics"].includes(this.currentPage)) {
-          this.refreshCurrentPage();
+        this._lastWindowWidth = window.innerWidth;
+        if (this.currentPage === "home") {
+          document.getElementById("homeWeightChart")?.dispatchEvent(new Event("fitpulse:resize"));
+        } else if (["weights", "analytics"].includes(this.currentPage)) {
+          this.refreshCurrentPage({ animate: false, preserveScroll: true });
         }
-      }, 180);
+      }, 220);
     });
   }
 
+  syncDesktopBackground() {
+    window.fitpulseDesktop?.setDarkTheme?.(this.theme === "obsidian");
+  }
+
   setTheme(theme) {
-    const valid = theme === "obsidian" ? "obsidian" : "stone";
+    const valid = theme === "obsidian" ? "obsidian" : "mint";
     this.theme = valid;
     document.documentElement.setAttribute("data-theme", valid);
     try {
-      localStorage.setItem("fitpulse-theme", valid);
+      localStorage.setItem("fitpulse-theme-v3", valid);
     } catch {
       // 忽略隐私模式存储限制
     }
     this.syncThemeButtons();
+    this.syncDesktopBackground();
+    window.dispatchEvent(new CustomEvent("fitpulse:theme-change", { detail: { theme: valid } }));
   }
 
   syncThemeButtons() {
     document
-      .getElementById("themeBtnStone")
-      ?.classList.toggle("active", this.theme === "stone");
+      .getElementById("themeBtnMint")
+      ?.classList.toggle("active", this.theme === "mint");
     document
       .getElementById("themeBtnObsidian")
       ?.classList.toggle("active", this.theme === "obsidian");
@@ -181,30 +283,39 @@ class FitPulseApp {
   async switchAccount(accountId) {
     const res = await api.switchAccount(accountId);
     await this.reloadAccounts();
-    await this.refreshCurrentPage({ animate: false });
-    showToast(`已切换至「${res.account.name} · ${res.account.tag}」`);
+    const viewport = document.getElementById("mainViewport");
+    if (viewport) viewport.scrollTop = 0;
+    await this.refreshCurrentPage({ animate: false, preserveScroll: false });
+    showToast(`已切换至「${res.account.name} · ${res.account.tag}」`, { tone: "info" });
   }
 
-  async navigate(pageId) {
+  async navigate(pageId, { animate = true } = {}) {
     const target = this.navItems.find((i) => i.id === pageId) || this.navItems[0];
     this.currentPage = target.id;
     document.querySelectorAll("[data-nav]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.nav === target.id);
     });
     const viewport = document.getElementById("mainViewport");
-    if (viewport) viewport.scrollTo({ top: 0, behavior: "instant" });
-    await this.refreshCurrentPage({ animate: true });
+    if (viewport) viewport.scrollTop = 0;
+    await this.refreshCurrentPage({ animate, preserveScroll: false });
   }
 
   async refreshCurrentPage(options = {}) {
-    const { animate = false } = options;
+    const { animate = false, preserveScroll = true } = options;
     const target = this.navItems.find((i) => i.id === this.currentPage) || this.navItems[0];
     const root = document.getElementById("pageRoot");
+    const viewport = document.getElementById("mainViewport");
+    const savedScroll = preserveScroll && viewport ? viewport.scrollTop : 0;
     const token = ++this._renderToken;
+
     try {
       await target.render(root, this);
+      if (token !== this._renderToken) return;
       if (!animate) {
         root.querySelectorAll(".page-enter").forEach((el) => el.classList.remove("page-enter"));
+      }
+      if (preserveScroll && viewport && savedScroll > 0) {
+        viewport.scrollTop = savedScroll;
       }
     } catch (err) {
       if (token !== this._renderToken) return;

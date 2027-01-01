@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="stone">
+<html lang="zh-CN" data-theme="mint">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,11 +7,11 @@
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("fitpulse-theme");
-        var theme = (saved === "obsidian" || saved === "stone") ? saved : "stone";
+        var saved = localStorage.getItem("fitpulse-theme-v3") || localStorage.getItem("fitpulse-theme-v2") || localStorage.getItem("fitpulse-theme");
+        var theme = (saved === "obsidian" || saved === "aurora") ? "obsidian" : "mint";
         document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {
-        document.documentElement.setAttribute("data-theme", "stone");
+        document.documentElement.setAttribute("data-theme", "mint");
       }
     })();
   </script>
@@ -20,6 +20,16 @@
 </head>
 <body>
   <div id="app" class="app-shell">
+    <!-- 仅在原生桌面壳（data-desktop="true"）下显示的一体化无边框窗口控制层 -->
+    <div class="desktop-chrome" id="desktopChrome" aria-hidden="true">
+      <div class="desktop-drag-zone" id="desktopDragZone"></div>
+      <div class="window-controls" id="windowControls" role="group" aria-label="窗口控制">
+        <button type="button" class="win-btn" id="winBtnMin" title="最小化"></button>
+        <button type="button" class="win-btn" id="winBtnMax" title="最大化 / 还原"></button>
+        <button type="button" class="win-btn win-btn-close" id="winBtnClose" title="关闭"></button>
+      </div>
+    </div>
+
     <aside class="sidebar" id="sidebar" aria-label="主导航">
       <div class="sidebar-top">
         <div class="brand">
@@ -66,15 +76,15 @@
             <span>导出数据</span>
           </button>
         </div>
-        <div class="theme-switch" id="themeSwitch" role="group" aria-label="切换白昼与深空暗黑主题">
+        <div class="theme-switch" id="themeSwitch" role="group" aria-label="切换晨雾薄荷与精密黑主题">
           <div class="theme-thumb" id="themeThumb"></div>
-          <button type="button" class="theme-opt" data-theme-choice="stone" id="themeBtnStone">
+          <button type="button" class="theme-opt" data-theme-choice="mint" id="themeBtnMint">
             <span class="theme-opt-icon" id="iconSun"></span>
-            <span>白昼</span>
+            <span>晨雾薄荷</span>
           </button>
           <button type="button" class="theme-opt" data-theme-choice="obsidian" id="themeBtnObsidian">
             <span class="theme-opt-icon" id="iconMoon"></span>
-            <span>夜间</span>
+            <span>精密黑</span>
           </button>
         </div>
       </div>

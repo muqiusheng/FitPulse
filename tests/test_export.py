@@ -1,6 +1,7 @@
 """Export file formats, HTTP downloads, native save handling and shortcut tooling."""
 
 import csv
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import date, timedelta
 import io
@@ -19,7 +20,7 @@ from PIL import Image
 
 from fitpulse.accounts import AccountManager
 from fitpulse.models import MealInput, WorkoutInput
-from fitpulse.services.export import _worksheet, build_export
+from fitpulse.services.export import ExportPayload, _worksheet, build_export, save_export_file
 from fitpulse.services.facade import FitPulseService
 from fitpulse.web.server import FitPulseWebServer
 from scripts import create_desktop_shortcut as shortcut
@@ -27,8 +28,8 @@ from scripts import create_desktop_shortcut as shortcut
 
 TODAY = date(2026, 6, 15)
 ODD_FOOD = "=1+1 <茶&咖啡> _x0041_"
-SHEET_NAMES = ("档案与目标", "运动记录", "饮食记录", "体重记录", "统计分析汇总")
-CSV_FILES = ("profile_goals.csv", "workouts.csv", "meals.csv", "weights.csv", "analytics_summary.csv")
+SHEET_NAMES = ("档案与目标", "运动记录", "饮食记录", "体重记录", "统计分析汇总", "健康摘要")
+CSV_FILES = ("profile_goals.csv", "workouts.csv", "meals.csv", "weights.csv", "analytics_summary.csv", "health_summary.csv")
 WORKOUT_HEADERS = ("编号", "日期", "运动类型", "时长（分钟）", "距离（km）", "消耗（kcal）")
 MEAL_HEADERS = ("编号", "日期", "餐次", "食物名称", "数量", "单位", "热量（kcal）")
 WEIGHT_HEADERS = ("日期", "体重（kg）")
@@ -91,7 +92,7 @@ def test_xlsx_ooxml_structure_and_localized_values(account_data):
             "xl/_rels/workbook.xml.rels", "xl/styles.xml"} <= parts.keys()
     workbook = parts["xl/workbook.xml"]
     assert tuple(e.attrib["name"] for e in workbook.findall("m:sheets/m:sheet", NS)) == SHEET_NAMES
-    sheets = [parts[f"xl/worksheets/sheet{i}.xml"] for i in range(1, 6)]
+    sheets = [parts[f"xl/worksheets/sheet{i}.xml"] for i in range(1, len(SHEET_NAMES) + 1)]
     assert all(sheet.tag == f"{{{NS['m']}}}worksheet" for sheet in sheets)
     for sheet, columns, count in zip(
         sheets[1:4], (WORKOUT_HEADERS, MEAL_HEADERS, WEIGHT_HEADERS), (1, 1, 2),
@@ -126,11 +127,39 @@ def test_xlsx_boolean_is_written_as_inline_text():
     assert number.findtext("v") == "0"
 
 
+def test_xlsx_summary_wrap_handles_blank_and_short_conclusions():
+    sheet = _worksheet(
+        [("维度", "状态", "变化结论"), ("运动", None, None), ("饮食", None, "持平"), ("体重", None)],
+        wrap_summary=True,
+    )
+    assert len(sheet.findall("cols/col")) == 3
+    rows = sheet.findall("sheetData/row")
+    assert [row.get("ht") for row in rows[1:]] == ["16", "16", "16"]
+    assert rows[1].find("c[@r='C2']") is None
+    assert rows[2].findtext("c[@r='C3']/is/t") == "持平"
+
+
+def test_concurrent_export_saves_preserve_existing_file_in_chinese_directory(tmp_path):
+    directory = tmp_path / "导出报告" / "十二月"
+    filename = "健康摘要.txt"
+    original = ExportPayload("已有内容".encode(), filename, "text/plain", "txt", {})
+    first = save_export_file(original, directory)
+    payloads = [ExportPayload(f"摘要 {i}".encode(), filename, "text/plain", "txt", {}) for i in range(8)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        paths = list(pool.map(lambda payload: save_export_file(payload, directory), payloads))
+
+    assert first.name == filename
+    assert first.read_bytes() == original.data
+    assert {path.name for path in paths} == {f"健康摘要_{i}.txt" for i in range(2, 10)}
+    assert [path.read_bytes() for path in paths] == [payload.data for payload in payloads]
+
+
 def test_json_maintains_machine_keys(account_data):
     db, account, populated = account_data
     payload = build_export(db, account, "json", today=TODAY)
     data = json.loads(payload.data)
-    assert set(data) == {"meta", "profile", "goals", "workouts", "meals", "weights", "analytics"}
+    assert set(data) == {"meta", "profile", "goals", "workouts", "meals", "weights", "analytics", "health_summary"}
+    assert data["health_summary"] == data["analytics"]["health_summary"]
     assert data["meta"]["account_id"] == "new_user"
     assert data["meta"]["format_version"] == 1
     assert len(data["workouts"]) == len(data["meals"]) == populated
@@ -196,6 +225,7 @@ def post_json(base, route, payload):
 @pytest.mark.parametrize(("query", "media_type", "extension"), [
     ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
     ("csv&modules=workouts", "text/csv; charset=utf-8", "csv"),
+    ("csv&modules=summary", "text/csv; charset=utf-8", "csv"),
     ("csv", "application/zip", "zip"),
     ("json", "application/json; charset=utf-8", "json"),
     ("txt", "text/plain; charset=utf-8", "txt"),
@@ -222,6 +252,7 @@ def test_http_export_meta_and_save(export_server):
     assert meta["account_name"] == "林然"
     assert set(meta["formats"]) == {"xlsx", "csv", "json", "txt", "sqlite"}
     assert Path(meta["default_dir"]) == directory.resolve()
+    assert meta["modules"] == ["profile", "workouts", "meals", "weights", "analytics", "summary"]
     assert meta["record_counts"]["has_profile"] is True
     assert meta["record_counts"]["workouts"] > 0
     options = {"format": "json", "modules": ["workouts"], "start": TODAY.isoformat(),
@@ -281,6 +312,61 @@ def test_http_save_rejects_invalid_modules(export_server):
     assert not directory.exists()
 
 
+@pytest.mark.parametrize(("suggested", "entered", "expected", "file_filter"), [
+    ("健康摘要.XLSX", "自定义", "自定义.XLSX", "Excel 工作簿 (*.xlsx);;所有文件 (*)"),
+    ("健康摘要.xlsx", "自定义.csv", "自定义.csv", "Excel 工作簿 (*.xlsx);;所有文件 (*)"),
+    ("", "自定义", "自定义", "所有文件 (*)"),
+])
+def test_native_download_saves_to_chosen_path(tmp_path, monkeypatch, suggested, entered, expected, file_filter):
+    from fitpulse.ui import web_window
+
+    directory = tmp_path / "导出位置"
+    selected = directory / "新建目录" / entered
+    window = SimpleNamespace(_accounts=SimpleNamespace(data_dir=tmp_path))
+    download = Mock()
+    download.downloadFileName.return_value = suggested
+    save_dialog = Mock(return_value=(str(selected), file_filter))
+    monkeypatch.setattr(web_window.QFileDialog, "getSaveFileName", save_dialog)
+    monkeypatch.setattr(web_window.QStandardPaths, "writableLocation", lambda _: str(directory))
+
+    web_window.WebMainWindow._handle_download(window, download)
+
+    save_dialog.assert_called_once_with(
+        window, "保存导出文件", str(tmp_path / "exports" / (suggested or "FitPulse_export")), file_filter,
+    )
+    assert selected.parent.is_dir()
+    download.setDownloadDirectory.assert_called_once_with(str(selected.parent))
+    download.setDownloadFileName.assert_called_once_with(expected)
+    download.accept.assert_called_once_with()
+    download.cancel.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", ["cancelled", "directory", "accept"])
+def test_native_download_cancels_on_cancel_or_failure(tmp_path, monkeypatch, failure):
+    from fitpulse.ui import web_window
+
+    window = SimpleNamespace(_accounts=SimpleNamespace(data_dir=tmp_path))
+    download = Mock()
+    download.downloadFileName.return_value = "摘要.xlsx"
+    blocker = tmp_path / "已有文件"
+    blocker.touch()
+    filename = {
+        "cancelled": "",
+        "directory": str(blocker / "摘要.xlsx"),
+        "accept": str(tmp_path / "摘要.xlsx"),
+    }[failure]
+    if failure == "accept":
+        download.accept.side_effect = RuntimeError("download interrupted")
+        download.cancel.side_effect = RuntimeError("download already closed")
+    monkeypatch.setattr(web_window.QFileDialog, "getSaveFileName", lambda *args: (filename, ""))
+    monkeypatch.setattr(web_window.QStandardPaths, "writableLocation", lambda _: str(tmp_path))
+
+    web_window.WebMainWindow._handle_download(window, download)
+
+    assert download.accept.call_count == (1 if failure == "accept" else 0)
+    download.cancel.assert_called_once_with()
+
+
 def test_shortcut_icon_regeneration(tmp_path, monkeypatch):
     icon = tmp_path / "assets" / "fitpulse.ico"
     monkeypatch.setattr(shortcut, "ICON", icon)
@@ -292,7 +378,8 @@ def test_shortcut_icon_regeneration(tmp_path, monkeypatch):
             frame = image.ico.getimage((size, size)).convert("RGBA")
             assert frame.getpixel((0, 0))[3] == 0
             assert frame.getpixel((size // 2, size // 4)) == (31, 111, 91, 255)
-            assert any(min(pixel[:3]) > 240 and pixel[3] == 255 for pixel in frame.getdata())
+            pixels = list(frame.get_flattened_data()) if hasattr(frame, "get_flattened_data") else list(frame.getdata())
+            assert any(min(pixel[:3]) > 240 and pixel[3] == 255 for pixel in pixels)
 
 
 def test_shortcut_dry_run_uses_desktop_default_without_writes(tmp_path, monkeypatch, capsys):
@@ -350,3 +437,50 @@ def test_shortcut_interpreter_probe_uses_order_and_checks_import(tmp_path, monke
     assert [call.args[0] for call in probe.call_args_list] == [
         [str(exe), "-c", "import PySide6"] for exe in (current, local, other)
     ]
+
+
+@pytest.mark.parametrize("fmt", ["txt", "xlsx", "csv", "json"])
+def test_health_summary_can_be_exported_on_its_own(account_data, fmt):
+    db, account, populated = account_data
+    service = FitPulseService(db, today_fn=lambda: TODAY)
+    start = TODAY - timedelta(days=6)
+    expected = service.get_health_summary(start, TODAY)
+    payload = build_export(db, account, fmt, today=TODAY, start=start, end=TODAY, modules=["summary"])
+    assert payload.filename.endswith(f".{fmt}")
+    assert payload.record_counts == {"summary": expected["total_changes"]}
+    headers = ["维度", "状态", "变化结论", "前期均值", "近期均值", "变化幅度", "单位"]
+    if fmt == "json":
+        data = json.loads(payload.data)
+        assert set(data) == {"meta", "health_summary"}
+        assert data["health_summary"] == expected
+    elif fmt == "csv":
+        rows = csv_rows(payload.data)
+        assert rows[0] == headers
+        assert [row[0] for row in rows[1:4]] == ["统计区间", "变化统计", "综合状态总结"]
+        assert rows[3][2] == expected["ai_summary"]
+        assert [row[:3] for row in rows[4:]] == [
+            [item["category"], item["status_label"], item["headline"]] for item in expected["items"]
+        ]
+    elif fmt == "xlsx":
+        with ZipFile(io.BytesIO(payload.data)) as archive:
+            assert archive.testzip() is None
+            workbook = ET.fromstring(archive.read("xl/workbook.xml"))
+            assert [sheet.attrib["name"] for sheet in workbook.findall("m:sheets/m:sheet", NS)] == ["健康摘要"]
+            sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+        rows = sheet.findall("m:sheetData/m:row", NS)
+        assert [cell.text for cell in rows[0].findall("m:c/m:is/m:t", NS)] == headers
+        assert rows[3].findtext("m:c[@r='C4']/m:is/m:t", namespaces=NS) == expected["ai_summary"]
+        assert [row.findtext("m:c/m:is/m:t", namespaces=NS) for row in rows[4:]] == [
+            item["category"] for item in expected["items"]
+        ]
+        if populated:
+            assert rows[4].find("m:c[@t='n']/m:v", NS) is not None
+    else:
+        report = payload.data.decode("utf-8")
+        assert "【健康摘要】" in report
+        assert all(f"【{section}】" not in report for section in SHEET_NAMES[:-1])
+        assert f"{expected['attention_count']} 项要留意，{expected['good_count']} 项还不错" in report
+        assert expected["ai_summary"] in report
+        assert all(item["headline"] in report for item in expected["items"])
+        if populated:
+            assert expected["recent_label"] in report

@@ -13,9 +13,9 @@ TODAY = date(2026, 6, 15)
 DEEP_KEYS = {
     "summary", "energy_by_day", "weekday_distribution", "kind_stats", "weekly_stats",
     "slot_stats", "top_foods", "weight_ma7", "metabolism", "health_score",
-    "personal_records", "achievements",
+    "personal_records", "achievements", "health_summary",
 }
-DIMENSIONS = {"activity", "diversity", "nutrition", "balance", "weight_trend"}
+DIMENSIONS = {"activity", "nutrition", "balance", "weight_trend"}
 BADGES = {
     "first_step", "streak_5", "runner_50k", "pace_sub5", "all_rounder",
     "diet_logger", "burn_5000", "goal_master",
@@ -75,7 +75,7 @@ def test_deep_analysis_for_each_preset(accounts, account_id, name, direction):
     health = deep["health_score"]
     assert 0 <= health["total"] <= 100
     assert health["grade"] and health["insights"]
-    assert len(health["dimensions"]) == 5
+    assert len(health["dimensions"]) == 4
     assert {item["key"] for item in health["dimensions"]} == DIMENSIONS
     assert all(0 <= item["score"] <= 100 and item["detail"] for item in health["dimensions"])
     assert len(deep["achievements"]) == 8
@@ -179,3 +179,137 @@ def test_personal_records_and_all_badges_use_full_history(service):
     assert records["longest_duration"]["minutes"] == 60
     assert records["highest_burn"]["kcal"] == 600
     assert all(badge["unlocked"] and badge["progress_pct"] == 100 for badge in deep["achievements"])
+    assert service.get_honors() == {
+        "personal_records": deep["personal_records"],
+        "achievements": deep["achievements"],
+    }
+    labels = {badge["id"]: badge["current_label"] for badge in deep["achievements"]}
+    assert labels["goal_master"] == "100%"
+    assert labels["runner_50k"] == "107 km"
+
+
+def test_fractional_achievement_labels(service):
+    service.save_weight(TODAY - timedelta(days=1), 88.2)
+    service.save_goals(target_kg=80, weekly_sessions=None, daily_kcal=None)
+    service.save_weight(TODAY, 84.6)
+    service.add_workout(WorkoutInput(TODAY, "run", 40, 7.28, 300))
+
+    labels = {badge["id"]: badge["current_label"] for badge in service.get_honors()["achievements"]}
+    assert labels["goal_master"] == "43.9%"
+    assert labels["runner_50k"] == "7.3 km"
+
+@pytest.mark.parametrize(("account_id", "name"), [
+    ("lin_ran", "林然"),
+    ("su_wan", "苏晚"),
+    ("chen_hao", "陈浩"),
+    ("zhou_ming", "周明"),
+    ("new_user", "体验新用户"),
+])
+def test_health_summary_for_each_preset(accounts, account_id, name):
+    assert accounts.get_account(account_id).name == name
+    start = TODAY - timedelta(days=29)
+    with accounts.open_database(account_id) as db:
+        service = FitPulseService(db, today_fn=lambda: TODAY)
+        result = service.get_health_summary(start, TODAY)
+        assert result == service.deep_analyze(start, TODAY)["health_summary"]
+    assert set(result) == {
+        "updated_at", "start", "end", "recent_label", "baseline_label", "total_changes",
+        "attention_count", "good_count", "ai_summary", "items",
+    }
+    assert (result["updated_at"], result["start"], result["end"]) == (
+        TODAY.isoformat(), start.isoformat(), TODAY.isoformat(),
+    )
+    assert (result["recent_label"], result["baseline_label"]) == ("近 7 天", "前 23 天")
+    items = result["items"]
+    attention = result["attention_count"]
+    assert result["total_changes"] == attention + result["good_count"] == len(items)
+    assert [item["status"] for item in items] == ["attention"] * attention + ["good"] * result["good_count"]
+    for item in items:
+        assert set(item) == {
+            "id", "category", "icon", "color", "status", "status_label", "headline",
+            "chart_type", "unit", "baseline_value", "recent_value", "delta_value",
+            "baseline_label", "recent_label", "series",
+        }
+        assert item["status_label"] == {"attention": "要留意", "good": "还不错"}[item["status"]]
+        assert item["headline"]
+    assert result["ai_summary"]
+    if account_id == "new_user":
+        assert items == []
+    elif account_id == "zhou_ming":
+        assert attention >= 1
+        assert all(item["id"] != "run_pace" for item in items)
+    elif account_id == "chen_hao":
+        assert any(item["id"] == "run_pace" for item in items)
+
+
+@pytest.mark.parametrize(("days", "recent_days"), [(1, 1), (2, 2), (3, 3), (4, 2), (5, 2), (7, 3), (13, 6), (14, 7), (30, 7), (90, 7), (365, 7)])
+def test_health_summary_window_and_missing_record_days(service, days, recent_days):
+    start = TODAY - timedelta(days=days - 1)
+    service.save_goals(target_kg=None, weekly_sessions=None, daily_kcal=1800)
+    service.add_meal(MealInput(TODAY, "breakfast", "黑咖啡", 1, "杯", 0))
+    service.add_workout(WorkoutInput(TODAY, "run", 20, 4, 200))
+    result = service.get_health_summary(start, TODAY)
+    assert result["recent_label"] == f"近 {recent_days} 天"
+    assert result["baseline_label"] == (f"前 {days - recent_days} 天" if days > recent_days else "")
+    items = {item["id"]: item for item in result["items"]}
+    assert items["active_freq"]["recent_value"] == pytest.approx(7 / recent_days, abs=0.005)
+    assert items["workout_minutes"]["recent_value"] == pytest.approx(20 / recent_days, abs=0.005)
+    assert items["workout_minutes"]["baseline_value"] == (0 if days > recent_days else None)
+    assert items["calorie_hit"]["recent_value"] == 100
+    assert items["energy_net"]["recent_value"] == -200
+    intake = items["daily_intake"]
+    assert intake["baseline_value"] is intake["delta_value"] is None
+    assert intake["recent_value"] == 0
+    assert [point["value"] for point in intake["series"]] == [None] * (days - 1) + [0]
+    assert [point["is_recent"] for point in intake["series"]] == (
+        [False] * (days - recent_days) + [True] * recent_days
+    )
+
+
+@pytest.mark.parametrize("days", [1, 2, 3, 7, 30, 90, 365])
+def test_deep_analysis_with_zero_intake_every_day_and_one_weight(service, days):
+    start = TODAY - timedelta(days=days - 1)
+    service.save_goals(target_kg=None, weekly_sessions=None, daily_kcal=1800)
+    for offset in range(days):
+        service.add_meal(MealInput(start + timedelta(days=offset), "breakfast", "黑咖啡", 1, "杯", 0))
+    service.save_weight(TODAY, 80)
+
+    deep = service.deep_analyze(start, TODAY)
+    summary = deep["summary"]
+    assert summary["total_days"] == summary["recorded_meal_days"] == summary["calorie_goal_hit_days"] == days
+    assert summary["avg_intake_kcal"] == summary["avg_net_kcal"] == summary["total_intake_kcal"] == 0
+    assert summary["weight_count"] == 1
+    assert summary["weight_delta"] is summary["weight_weekly_rate"] is None
+    assert all(slot["pct"] == 0 for slot in deep["slot_stats"])
+    health = deep["health_score"]
+    scores = {item["key"]: item["score"] for item in health["dimensions"]}
+    assert scores == {"activity": 0, "nutrition": 100, "balance": 0, "weight_trend": 50}
+    assert health["total"] == 35
+
+
+def test_deep_analysis_with_a_profile_but_no_weight(service):
+    service.save_profile(22, 175, "保持健康", today_kg=70)
+    service.delete_weight(TODAY)
+    deep = service.deep_analyze(TODAY, TODAY)
+    assert deep["summary"]["weight_count"] == 0
+    assert deep["metabolism"]["goal_direction"] == "unknown"
+    assert deep["metabolism"]["bmr_est"] is None
+    assert deep["health_score"]["total"] == 0
+    assert deep["health_summary"]["items"] == []
+
+
+@pytest.mark.parametrize(("minutes", "expected_status"), [(29, "good"), (30, "good"), (31, "good"), (32, "attention")])
+def test_health_summary_lower_running_pace_is_better(service, minutes, expected_status):
+    start = TODAY - timedelta(days=3)
+    service.add_workout(WorkoutInput(start, "run", 30, 5, 250))
+    service.add_workout(WorkoutInput(TODAY, "run", minutes, 5, 250))
+    result = service.get_health_summary(start, TODAY)
+    pace = next(item for item in result["items"] if item["id"] == "run_pace")
+    assert pace["status"] == expected_status
+    assert pace["baseline_value"] == 6
+    assert pace["recent_value"] == minutes / 5
+    assert pace["delta_value"] == pytest.approx(minutes / 5 - 6)
+    assert pace["series"] == [
+        {"day": start.isoformat(), "value": 6.0, "is_recent": False},
+        {"day": TODAY.isoformat(), "value": minutes / 5, "is_recent": True},
+    ]

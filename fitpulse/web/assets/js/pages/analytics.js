@@ -1,23 +1,25 @@
 /**
  * 趋势分析页（Analytics）：
- * 深度健康数据科学看板：
- * - 8 项核心统计 KPI 卡片
- * - 健康五维综合评分雷达 + 代谢估算（BMR/TDEE）与目标预测 + 智能洞察
- * - 8 张交互式 SVG 矢量图表（全部采用语义图标标题，无多余序号与副标题小字）
- * - 4 张专业多维统计数据表（运动项目统计、按周趋势汇总、四餐结构明细、高频食物排行）
- * - 个人最佳纪录（PR）与 8 枚健身成就徽章墙
+ * - 第一主视觉（C 位）：健康摘要（N 项变化 · 要留意 / 还不错 · 智能状态总结 · 支持一键导出健康摘要 + 趋势变化微图卡流）
+ * - 第二区域：8 张经典交互式 SVG 矢量图表（全部图标标题，零序号与副标题）
+ * - 第三区域：4 张纯图形化深度统计图表（彻底替代传统冷冰冰的数据表格！）
  */
 
 import { api, escapeHtml, fmtKg, fmtNum, fmtPace, shiftIsoDate } from "../api.js";
 import {
+  SUMMARY_COLORS,
   renderActiveMatrix,
   renderEnergyBalanceChart,
-  renderHealthRadar,
   renderIntakeBars,
   renderKindBars,
+  renderKindEfficiencyChart,
   renderMealDonut,
+  renderMealStructureBars,
   renderPaceChart,
+  renderSummaryMiniChart,
+  renderTopFoodsChart,
   renderWeekdayChart,
+  renderWeeklyComboChart,
   renderWeightChart,
 } from "../charts.js";
 import { createSegmented, openExportModal, showToast } from "../components.js";
@@ -27,6 +29,10 @@ const state = {
   range: "30d",
   start: "",
   end: "",
+  summaryFilter: "all", // all | attention | good
+  kindMetric: "kcal", // kcal | kcal_per_min | km | sessions
+  weeklyMetric: "minutes", // minutes | burn_kcal | avg_intake_kcal
+  foodSort: "count", // count | kcal
 };
 
 function resolveBounds(today) {
@@ -48,71 +54,43 @@ function titleWithIcon(iconName, text, tone = "") {
   `;
 }
 
-function fmtSigned(val, suffix = "", digits = 1) {
-  if (val === null || val === undefined) return "—";
-  const num = Number(val);
-  const sign = num > 0 ? "+" : "";
-  return `${sign}${num.toFixed(digits)}${suffix}`;
-}
-
 export async function renderAnalyticsPage(root, app) {
   const bounds = resolveBounds(app.today);
   const data = await api.getAnalytics({ start: bounds.start, end: bounds.end });
 
   const deep = data.deep || {};
   const sum = deep.summary || {};
-  const health = deep.health_score || { total: 0, grade: "待建档", dimensions: [], insights: [] };
-  const meta = deep.metabolism || {};
+  const hs = deep.health_summary || {
+    updated_at: data.end,
+    total_changes: 0,
+    attention_count: 0,
+    good_count: 0,
+    ai_summary: "录入运动、饮食与体重数据后，系统将自动生成阶段健康摘要与变化洞察。",
+    items: [],
+  };
   const kindStats = deep.kind_stats || [];
   const weeklyStats = deep.weekly_stats || [];
   const slotStats = deep.slot_stats || [];
   const topFoods = deep.top_foods || [];
-  const pr = deep.personal_records || {};
-  const badges = deep.achievements || [];
 
   const dailyGoal = data.goals?.daily_kcal ?? null;
   const targetKg = data.goals?.target_kg ?? null;
-
-  // 代谢与预测文案
-  const dirLabelMap = { lose: "减脂方向", gain: "增肌方向", maintain: "稳态维持", unknown: "待建档" };
-  const dirLabel = dirLabelMap[meta.goal_direction] || "待建档";
-  let predictBadge = "";
-  if (sum.projected_goal_days === 0) {
-    predictBadge = `<span class="pill pill-accent">已达成目标体重</span>`;
-  } else if (sum.projected_goal_days > 0 && sum.projected_goal_date) {
-    predictBadge = `<span class="pill pill-info num">预计 ${sum.projected_goal_date} 达标（约 ${sum.projected_goal_days} 天）</span>`;
-  } else if (meta.goal_direction && meta.goal_direction !== "unknown") {
-    predictBadge = `<span class="pill pill-muted">${dirLabel}</span>`;
-  }
-
-  // 体重区间变化汇总
-  const weightDeltaTxt =
-    sum.weight_delta !== null && sum.weight_delta !== undefined
-      ? fmtSigned(sum.weight_delta, " kg", 1)
-      : "—";
-  const weightRateSub =
-    sum.weight_weekly_rate !== null && sum.weight_weekly_rate !== undefined
-      ? `周均 ${fmtSigned(sum.weight_weekly_rate, " kg/周", 2)}${sum.weight_std !== null ? ` · 波动 ±${sum.weight_std.toFixed(2)}` : ""}`
-      : sum.weight_count
-        ? `区间测重 ${sum.weight_count} 次`
-        : "区间暂无体重记录";
-
-  // 运动项目统计表合计
-  const totalKindSessions = kindStats.reduce((acc, r) => acc + r.sessions, 0);
-  const totalKindMinutes = kindStats.reduce((acc, r) => acc + r.minutes, 0);
-  const totalKindKcal = kindStats.reduce((acc, r) => acc + r.kcal, 0);
-  const totalKindKm = kindStats.reduce((acc, r) => acc + r.km, 0);
-  const overallAvgKcal = totalKindSessions > 0 ? totalKindKcal / totalKindSessions : 0;
-  const overallKcalMin = totalKindMinutes > 0 ? totalKindKcal / totalKindMinutes : 0;
-
-  // 四餐汇总合计
   const totalSlotCount = slotStats.reduce((acc, r) => acc + r.count, 0);
   const totalSlotKcal = slotStats.reduce((acc, r) => acc + r.total_kcal, 0);
 
-  const unlockedCount = badges.filter((b) => b.unlocked).length;
+  const summaryItems = hs.items || [];
+  const visibleSummaryItems =
+    state.summaryFilter === "all"
+      ? summaryItems
+      : summaryItems.filter((it) => it.status === state.summaryFilter);
+
+  const stackBadges = summaryItems.slice(0, 5).map((it) => {
+    const col = (SUMMARY_COLORS[it.color] || SUMMARY_COLORS.green).solid;
+    return `<span class="summary-stack-dot" style="background:${col};">${icon(it.icon || "activity", 12)}</span>`;
+  });
 
   root.innerHTML = `
-    <div class="page-enter" style="display:flex;flex-direction:column;gap:18px;">
+    <div class="page-enter" style="display:flex;flex-direction:column;gap:16px;">
       <header class="page-header">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <h1 class="page-title">趋势分析</h1>
@@ -133,160 +111,77 @@ export async function renderAnalyticsPage(root, app) {
         </div>
       </header>
 
-      <!-- 核心 8 项统计 KPI（2×4） -->
-      <section class="grid-4">
-        <div class="card kpi-card">
-          <span class="kpi-label">运动活跃率</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num">${data.active_pct.toFixed(1)}</span>
-            <span class="kpi-unit">%</span>
+      <!-- 第一主视觉（C 位）：健康摘要（参考小米运动健康，含智能状态总结 + 趋势对比微图卡 + 独立导出） -->
+      <section class="card summary-hero-card">
+        <div class="summary-top-row">
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              ${titleWithIcon("sparkles", "健康摘要", "info")}
+              <span class="subtle num" style="font-size:12px;">${escapeHtml(hs.updated_at || data.end)} 更新</span>
+            </div>
+            <div class="summary-headline-group num">
+              <span class="summary-big-count">${hs.total_changes || 0}</span>
+              <span class="summary-big-unit">项变化</span>
+              ${hs.attention_count ? `<span class="pill pill-warn">${hs.attention_count} 项要留意</span>` : ""}
+              ${hs.good_count ? `<span class="pill pill-accent">${hs.good_count} 项还不错</span>` : ""}
+              ${stackBadges.length ? `<span class="summary-icon-stack">${stackBadges.join("")}</span>` : ""}
+            </div>
           </div>
-          <div class="kpi-foot num"><span>活跃 ${data.active_count} / ${data.total_days} 天</span></div>
-        </div>
 
-        <div class="card kpi-card">
-          <span class="kpi-label">累计运动时长</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num">${fmtNum(data.total_minutes)}</span>
-            <span class="kpi-unit">分钟</span>
-          </div>
-          <div class="kpi-foot num"><span>共 ${fmtNum(sum.total_workouts || 0)} 次 · 日均 ${sum.avg_daily_minutes ?? 0} 分</span></div>
-        </div>
-
-        <div class="card kpi-card">
-          <span class="kpi-label">累计运动消耗</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num">${fmtNum(sum.total_burn_kcal || 0)}</span>
-            <span class="kpi-unit">kcal</span>
-          </div>
-          <div class="kpi-foot num"><span>次均 ${fmtNum(Math.round(sum.avg_workout_kcal || 0))} kcal</span></div>
-        </div>
-
-        <div class="card kpi-card">
-          <span class="kpi-label">累计里程与均速</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num">${Number(sum.total_km || 0).toFixed(1)}</span>
-            <span class="kpi-unit">km</span>
-          </div>
-          <div class="kpi-foot num"><span>${data.avg_pace ? `跑步均速 ${fmtPace(data.avg_pace)}` : "暂无跑步配速"}</span></div>
-        </div>
-
-        <div class="card kpi-card">
-          <span class="kpi-label">有记录日均摄入</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num">${data.avg_intake_kcal !== null ? fmtNum(data.avg_intake_kcal) : "—"}</span>
-            <span class="kpi-unit">kcal</span>
-          </div>
-          <div class="kpi-foot num">
-            <span>${
-              sum.calorie_goal_hit_pct !== null && sum.calorie_goal_hit_pct !== undefined
-                ? `控卡达标 ${sum.calorie_goal_hit_pct.toFixed(1)}% (${sum.calorie_goal_hit_days}/${data.recorded_meal_days}天)`
-                : `共记录 ${data.recorded_meal_days} 天饮食`
-            }</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="btnExportSummary">${icon("download", 15)} 导出健康摘要</button>
           </div>
         </div>
 
-        <div class="card kpi-card">
-          <span class="kpi-label">日均能量净值</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num">${sum.avg_net_kcal !== null && sum.avg_net_kcal !== undefined ? fmtNum(sum.avg_net_kcal) : "—"}</span>
-            <span class="kpi-unit">kcal</span>
+        <div class="ai-summary-box">
+          <div class="ai-summary-head">
+            ${icon("sparkles", 14)}
+            <span>阶段状态总结</span>
           </div>
-          <div class="kpi-foot num"><span>总摄入 ${fmtNum(sum.total_intake_kcal || 0)} kcal</span></div>
+          <div class="ai-summary-text">${escapeHtml(hs.ai_summary || "")}</div>
         </div>
 
-        <div class="card kpi-card">
-          <span class="kpi-label">区间体重变化</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num" style="font-size:26px;">${weightDeltaTxt}</span>
-          </div>
-          <div class="kpi-foot num"><span>${escapeHtml(weightRateSub)}</span></div>
-        </div>
+        ${
+          summaryItems.length
+            ? `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div class="chip-row" id="summaryFilterChips">
+                <button type="button" class="filter-chip ${state.summaryFilter === "all" ? "active" : ""}" data-sf="all">全部变化 (${summaryItems.length})</button>
+                <button type="button" class="filter-chip ${state.summaryFilter === "attention" ? "active" : ""}" data-sf="attention">要留意 (${hs.attention_count || 0})</button>
+                <button type="button" class="filter-chip ${state.summaryFilter === "good" ? "active" : ""}" data-sf="good">还不错 (${hs.good_count || 0})</button>
+              </div>
+              <span class="subtle num" style="font-size:12px;">对比窗口：${escapeHtml(hs.recent_label || "近期")} vs ${escapeHtml(hs.baseline_label || "前期")}</span>
+            </div>
 
-        <div class="card kpi-card">
-          <span class="kpi-label">连续运动打卡</span>
-          <div class="kpi-value-row num">
-            <span class="kpi-num">${fmtNum(sum.current_streak || 0)}</span>
-            <span class="kpi-unit">天</span>
-          </div>
-          <div class="kpi-foot num"><span>区间最长连击 ${fmtNum(sum.longest_streak_in_range || 0)} 天</span></div>
-        </div>
+            <div class="summary-change-grid" id="summaryChangeGrid">
+              ${
+                visibleSummaryItems.length
+                  ? visibleSummaryItems
+                      .map((it, idx) => {
+                        const col = (SUMMARY_COLORS[it.color] || SUMMARY_COLORS.green).solid;
+                        const pillTone = it.status === "attention" ? "pill-warn" : "pill-accent";
+                        return `
+                        <article class="summary-change-card">
+                          <div class="summary-card-head">
+                            <span class="summary-card-cat">
+                              <span class="summary-cat-icon" style="background:${col};">${icon(it.icon || "activity", 13)}</span>
+                              <span>${escapeHtml(it.category)}</span>
+                            </span>
+                            <span class="pill ${pillTone}">${escapeHtml(it.status_label)}</span>
+                          </div>
+                          <div class="summary-card-headline">${escapeHtml(it.headline)}</div>
+                          <div class="summary-mini-host" data-mini-idx="${idx}"></div>
+                        </article>`;
+                      })
+                      .join("")
+                  : `<div class="empty-state" style="grid-column:span 2;padding:24px;"><div class="empty-state-desc">当前筛选分类下暂无变化项</div></div>`
+              }
+            </div>`
+            : `<div class="empty-state" style="padding:20px;"><div class="empty-state-desc">持续记录运动、饮食或体重后，这里将自动呈现每一项趋势变化对比卡。</div></div>`
+        }
       </section>
 
-      <!-- 健康综合评分雷达 + 代谢估算与智能洞察 -->
-      <section class="analytics-hero-grid">
-        <article class="card">
-          <div class="card-head">
-            ${titleWithIcon("heartPulse", "健康综合评分")}
-            <span class="pill ${health.total >= 70 ? "pill-accent" : health.total >= 50 ? "pill-info" : "pill-warn"} num">
-              ${health.total} 分 · ${escapeHtml(health.grade)}
-            </span>
-          </div>
-          <div class="score-panel-grid">
-            <div id="chHealthRadar"></div>
-            <div class="score-dim-list">
-              ${(health.dimensions || [])
-                .map(
-                  (d) => `
-                  <div class="score-dim-row" title="${escapeHtml(d.detail)}">
-                    <div class="score-dim-top">
-                      <span style="font-weight:500;">${escapeHtml(d.label)}</span>
-                      <span class="num"><strong style="color:var(--text-1);">${d.score}</strong> <span class="subtle">/ 100</span></span>
-                    </div>
-                    <div class="progress-track">
-                      <div class="progress-fill ${d.score < 50 ? "warn" : ""}" style="width:${d.score}%;"></div>
-                    </div>
-                  </div>`
-                )
-                .join("")}
-            </div>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            ${titleWithIcon("sparkles", "代谢估算与数据洞察", "info")}
-            ${predictBadge}
-          </div>
-          <div class="meta-metric-grid">
-            <div class="meta-metric-box">
-              <span class="meta-metric-lbl">基础代谢 BMR</span>
-              <span class="meta-metric-val num">${meta.bmr_est ? fmtNum(meta.bmr_est) : "—"}</span>
-              <span class="meta-metric-sub">kcal / 天</span>
-            </div>
-            <div class="meta-metric-box">
-              <span class="meta-metric-lbl">日均总耗 TDEE</span>
-              <span class="meta-metric-val num">${meta.tdee_est ? fmtNum(meta.tdee_est) : "—"}</span>
-              <span class="meta-metric-sub num">${meta.avg_daily_burn !== null && meta.avg_daily_burn !== undefined ? `含运动 ${fmtNum(meta.avg_daily_burn)}` : "需完善档案"}</span>
-            </div>
-            <div class="meta-metric-box">
-              <span class="meta-metric-lbl">建议日摄入</span>
-              <span class="meta-metric-val num" style="font-size:16px;">${
-                meta.suggested_kcal_min && meta.suggested_kcal_max
-                  ? `${fmtNum(meta.suggested_kcal_min)}–${fmtNum(meta.suggested_kcal_max)}`
-                  : "—"
-              }</span>
-              <span class="meta-metric-sub">${escapeHtml(dirLabel)}</span>
-            </div>
-          </div>
-          <div class="insight-list">
-            ${(health.insights || [])
-              .map(
-                (ins) => `
-                <div class="insight-item">
-                  <span class="insight-dot ${escapeHtml(ins.tone || "accent")}"></span>
-                  <div style="min-width:0;">
-                    <div class="insight-title">${escapeHtml(ins.title)}</div>
-                    <div class="insight-detail">${escapeHtml(ins.detail)}</div>
-                  </div>
-                </div>`
-              )
-              .join("")}
-          </div>
-        </article>
-      </section>
-
-      <!-- 8 张交互式数据图表（全部采用语义图标标题，无序号与副标题） -->
+      <!-- 8 张核心交互式矢量图表（全部图标标题，零序号与副标题） -->
       <section class="grid-2">
         <article class="card">
           <div class="card-head">
@@ -364,252 +259,46 @@ export async function renderAnalyticsPage(root, app) {
         </article>
       </section>
 
-      <!-- 数据表 1：各运动项目多维统计表 -->
+      <!-- 图形化深度统计图 1：按周训练负荷与体重双轴组合图（取代原周汇总表格） -->
       <section class="card">
         <div class="card-head">
-          ${titleWithIcon("table", "各运动项目多维统计表")}
-          <span class="pill pill-muted num">${fmtNum(totalKindSessions)} 次训练 · ${fmtNum(totalKindKcal)} kcal</span>
+          ${titleWithIcon("chart", "按周训练负荷与体重联动图", "info")}
+          <div id="weeklyMetricSeg"></div>
         </div>
-        ${
-          totalKindSessions > 0
-            ? `
-            <div class="data-table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>运动项目</th>
-                    <th class="right">训练次数</th>
-                    <th class="right">累计时长</th>
-                    <th class="right">时长占比</th>
-                    <th class="right">累计消耗</th>
-                    <th class="right">次均消耗</th>
-                    <th class="right">累计里程</th>
-                    <th class="right">燃脂效率</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${kindStats
-                    .map(
-                      (r) => `
-                      <tr>
-                        <td><span class="pill ${r.sessions > 0 ? "pill-accent" : "pill-muted"}">${escapeHtml(r.label)}</span></td>
-                        <td class="right num">${fmtNum(r.sessions)} 次</td>
-                        <td class="right num"><strong>${fmtNum(r.minutes)}</strong> 分钟</td>
-                        <td class="right num muted">${r.minute_pct.toFixed(1)}%</td>
-                        <td class="right num"><strong>${fmtNum(r.kcal)}</strong> kcal</td>
-                        <td class="right num muted">${r.sessions ? `${r.avg_kcal.toFixed(0)} kcal` : "—"}</td>
-                        <td class="right num muted">${r.km > 0 ? `${r.km.toFixed(1)} km` : "—"}</td>
-                        <td class="right num subtle">${r.minutes ? `${r.kcal_per_min.toFixed(1)} kcal/分` : "—"}</td>
-                      </tr>`
-                    )
-                    .join("")}
-                </tbody>
-                <tfoot>
-                  <tr class="stat-table-foot">
-                    <td>合计 / 均值</td>
-                    <td class="right num">${fmtNum(totalKindSessions)} 次</td>
-                    <td class="right num">${fmtNum(totalKindMinutes)} 分钟</td>
-                    <td class="right num">100.0%</td>
-                    <td class="right num">${fmtNum(totalKindKcal)} kcal</td>
-                    <td class="right num">${overallAvgKcal.toFixed(0)} kcal</td>
-                    <td class="right num">${totalKindKm > 0 ? `${totalKindKm.toFixed(1)} km` : "—"}</td>
-                    <td class="right num">${overallKcalMin.toFixed(1)} kcal/分</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>`
-            : `<div class="empty-state" style="padding:24px;"><div class="empty-state-desc">此区间暂无运动明细统计</div></div>`
-        }
+        <div id="chWeeklyCombo"></div>
       </section>
 
-      <!-- 数据表 2：按周趋势汇总对比表 -->
+      <!-- 图形化深度统计图 2：各运动项目多维效率统计图（取代原运动项目表格） -->
       <section class="card">
         <div class="card-head">
-          ${titleWithIcon("calendar", "按周趋势汇总对比表", "info")}
-          <span class="subtle num" style="font-size:12px;">共 ${weeklyStats.length} 个统计周期</span>
+          ${titleWithIcon("barChart", "各运动项目多维效率统计")}
+          <div id="kindMetricSeg"></div>
         </div>
-        <div class="data-table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>统计周期</th>
-                <th class="right">活跃天数</th>
-                <th class="right">训练次数</th>
-                <th class="right">运动时长</th>
-                <th class="right">运动消耗</th>
-                <th class="right">饮食记录</th>
-                <th class="right">日均摄入</th>
-                <th class="right">周均体重</th>
-                <th class="right">周内变化</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${weeklyStats
-                .map(
-                  (w) => `
-                  <tr>
-                    <td class="num" style="font-weight:500;">${escapeHtml(w.week_label)}</td>
-                    <td class="right num">${w.active_days} / ${w.days} 天</td>
-                    <td class="right num">${w.sessions} 次</td>
-                    <td class="right num"><strong>${fmtNum(w.minutes)}</strong> 分</td>
-                    <td class="right num">${fmtNum(w.burn_kcal)} kcal</td>
-                    <td class="right num muted">${w.meal_days} 天</td>
-                    <td class="right num">${w.avg_intake_kcal !== null ? `${fmtNum(w.avg_intake_kcal)} kcal` : "—"}</td>
-                    <td class="right num">${w.avg_weight !== null ? `${w.avg_weight.toFixed(1)} kg` : "—"}</td>
-                    <td class="right num ${w.weight_delta !== null ? "" : "subtle"}">${fmtSigned(w.weight_delta, " kg", 1)}</td>
-                  </tr>`
-                )
-                .join("")}
-            </tbody>
-          </table>
-        </div>
+        <div id="chKindEfficiency"></div>
       </section>
 
-      <!-- 数据表 3 & 4：四餐结构统计表 + 高频食物 TOP 8 -->
+      <!-- 图形化深度统计图 3 & 4：四餐热量比例带 + 高频食物排行图（取代原两张饮食表格） -->
       <section class="grid-2">
         <article class="card">
           <div class="card-head">
-            ${titleWithIcon("utensils", "四餐饮食结构统计表", "warn")}
+            ${titleWithIcon("utensils", "四餐热量比例与日均对比", "warn")}
             <span class="subtle num" style="font-size:12px;">总计 ${fmtNum(totalSlotKcal)} kcal</span>
           </div>
-          <div class="data-table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>餐次</th>
-                  <th class="right">记录条目</th>
-                  <th class="right">区间总热量</th>
-                  <th class="right">有记录日均</th>
-                  <th class="right">热量占比</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${slotStats
-                  .map(
-                    (s) => `
-                    <tr>
-                      <td><span class="pill pill-muted">${escapeHtml(s.label)}</span></td>
-                      <td class="right num">${fmtNum(s.count)} 项</td>
-                      <td class="right num"><strong>${fmtNum(s.total_kcal)}</strong> kcal</td>
-                      <td class="right num muted">${fmtNum(s.avg_per_recorded_day)} kcal</td>
-                      <td class="right num"><strong>${s.pct.toFixed(1)}%</strong></td>
-                    </tr>`
-                  )
-                  .join("")}
-              </tbody>
-              <tfoot>
-                <tr class="stat-table-foot">
-                  <td>合计</td>
-                  <td class="right num">${fmtNum(totalSlotCount)} 项</td>
-                  <td class="right num">${fmtNum(totalSlotKcal)} kcal</td>
-                  <td class="right num">${data.avg_intake_kcal !== null ? `${fmtNum(data.avg_intake_kcal)} kcal` : "—"}</td>
-                  <td class="right num">${totalSlotKcal > 0 ? "100.0%" : "0.0%"}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <div id="chMealStruct"></div>
         </article>
 
         <article class="card">
           <div class="card-head">
-            ${titleWithIcon("flame", "高频食物 TOP 8 统计表")}
-            <span class="subtle num" style="font-size:12px;">按出现频次排序</span>
+            ${titleWithIcon("flame", "高频食物贡献排行 TOP 8")}
+            <div id="foodSortSeg"></div>
           </div>
-          ${
-            topFoods.length
-              ? `
-              <div class="data-table-wrap">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>食物名称</th>
-                      <th>主餐次</th>
-                      <th class="right">次数</th>
-                      <th class="right">单次均热</th>
-                      <th class="right">累计热量</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${topFoods
-                      .map(
-                        (f) => `
-                        <tr>
-                          <td style="font-weight:500;">${escapeHtml(f.food)}</td>
-                          <td><span class="pill pill-muted">${escapeHtml(f.primary_slot_label)}</span></td>
-                          <td class="right num">${fmtNum(f.count)} 次</td>
-                          <td class="right num muted">${fmtNum(f.avg_kcal)} kcal</td>
-                          <td class="right num"><strong>${fmtNum(f.total_kcal)}</strong> kcal</td>
-                        </tr>`
-                      )
-                      .join("")}
-                  </tbody>
-                </table>
-              </div>`
-              : `<div class="empty-state" style="padding:24px;"><div class="empty-state-desc">此区间暂无饮食记录</div></div>`
-          }
+          <div id="chTopFoods"></div>
         </article>
-      </section>
-
-      <!-- 个人最佳纪录（PR）与健身成就徽章墙 -->
-      <section class="card">
-        <div class="card-head">
-          ${titleWithIcon("trophy", "个人最佳纪录与成就徽章", "warn")}
-          <span class="pill pill-accent num">已解锁 ${unlockedCount} / ${badges.length} · 历史累计 ${fmtNum(pr.all_time_workouts || 0)} 次训练</span>
-        </div>
-
-        <div class="pr-strip">
-          <div class="pr-card">
-            <span class="pr-lbl">${icon("gauge", 13)} 最快跑步配速</span>
-            <span class="pr-val num">${pr.fastest_pace ? fmtPace(pr.fastest_pace.pace) : "—"}</span>
-            <span class="pr-meta num">${pr.fastest_pace ? pr.fastest_pace.day : "待解锁"}</span>
-          </div>
-          <div class="pr-card">
-            <span class="pr-lbl">${icon("route", 13)} 单次最远里程</span>
-            <span class="pr-val num">${pr.longest_distance ? `${pr.longest_distance.km.toFixed(1)} km` : "—"}</span>
-            <span class="pr-meta num">${pr.longest_distance ? `${pr.longest_distance.kind_label} · ${pr.longest_distance.day}` : "待解锁"}</span>
-          </div>
-          <div class="pr-card">
-            <span class="pr-lbl">${icon("timer", 13)} 单次最长时长</span>
-            <span class="pr-val num">${pr.longest_duration ? `${pr.longest_duration.minutes} 分钟` : "—"}</span>
-            <span class="pr-meta num">${pr.longest_duration ? `${pr.longest_duration.kind_label} · ${pr.longest_duration.day}` : "待解锁"}</span>
-          </div>
-          <div class="pr-card">
-            <span class="pr-lbl">${icon("flame", 13)} 单次最高消耗</span>
-            <span class="pr-val num">${pr.highest_burn ? `${fmtNum(pr.highest_burn.kcal)} kcal` : "—"}</span>
-            <span class="pr-meta num">${pr.highest_burn ? `${pr.highest_burn.kind_label} · ${pr.highest_burn.day}` : "待解锁"}</span>
-          </div>
-        </div>
-
-        <div class="badge-grid">
-          ${badges
-            .map(
-              (b) => `
-              <div class="badge-card ${b.unlocked ? "unlocked" : ""}">
-                <div class="badge-top">
-                  <span class="badge-icon">${icon(b.icon || "award", 16)}</span>
-                  <span class="pill ${b.unlocked ? "pill-accent" : "pill-muted"} num">${b.unlocked ? "已达成" : `${b.progress_pct}%`}</span>
-                </div>
-                <div>
-                  <div class="badge-name">${escapeHtml(b.title)}</div>
-                  <div class="badge-desc">${escapeHtml(b.desc)}</div>
-                </div>
-                <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
-                  <div class="progress-track">
-                    <div class="progress-fill" style="width:${b.progress_pct}%;"></div>
-                  </div>
-                  <div class="badge-prog-meta num">
-                    <span>${escapeHtml(b.current_label)}</span>
-                    <span>${escapeHtml(b.target_label)}</span>
-                  </div>
-                </div>
-              </div>`
-            )
-            .join("")}
-        </div>
       </section>
     </div>
   `;
 
+  // 顶部时间区间分段器
   root.querySelector("#anRangeSeg").appendChild(
     createSegmented(
       [
@@ -642,12 +331,69 @@ export async function renderAnalyticsPage(root, app) {
     app.refreshCurrentPage();
   });
 
+  // 导出全部数据 & 一键导出健康摘要
   root.querySelector("#btnAnExport").addEventListener("click", () =>
     openExportModal(app, { start: data.start, end: data.end })
   );
+  root.querySelector("#btnExportSummary").addEventListener("click", () =>
+    openExportModal(app, {
+      start: data.start,
+      end: data.end,
+      format: "txt",
+      modules: ["summary"],
+    })
+  );
 
-  // 首帧直出全部 9 张 SVG 矢量图表
-  renderHealthRadar(root.querySelector("#chHealthRadar"), health.dimensions, health.total, health.grade);
+  // 健康摘要状态筛选：原地局部刷新卡片网格，杜绝整页 DOM 重建引发滚动跳动
+  const summaryGrid = root.querySelector("#summaryChangeGrid");
+  const filterBtns = root.querySelectorAll("[data-sf]");
+
+  function renderSummaryCards(filterKey) {
+    if (!summaryGrid) return;
+    const list =
+      filterKey === "all"
+        ? summaryItems
+        : summaryItems.filter((it) => it.status === filterKey);
+    if (!list.length) {
+      summaryGrid.innerHTML = `<div class="empty-state" style="grid-column:span 2;padding:24px;"><div class="empty-state-desc">当前筛选分类下暂无变化项</div></div>`;
+      return;
+    }
+    summaryGrid.innerHTML = list
+      .map((it, idx) => {
+        const col = (SUMMARY_COLORS[it.color] || SUMMARY_COLORS.green).solid;
+        const pillTone = it.status === "attention" ? "pill-warn" : "pill-accent";
+        return `
+          <article class="summary-change-card">
+            <div class="summary-card-head">
+              <span class="summary-card-cat">
+                <span class="summary-cat-icon" style="background:${col};">${icon(it.icon || "activity", 13)}</span>
+                <span>${escapeHtml(it.category)}</span>
+              </span>
+              <span class="pill ${pillTone}">${escapeHtml(it.status_label)}</span>
+            </div>
+            <div class="summary-card-headline">${escapeHtml(it.headline)}</div>
+            <div class="summary-mini-host" data-mini-idx="${idx}"></div>
+          </article>`;
+      })
+      .join("");
+    summaryGrid.querySelectorAll("[data-mini-idx]").forEach((host) => {
+      const item = list[Number(host.dataset.miniIdx)];
+      if (item) renderSummaryMiniChart(host, item);
+    });
+  }
+
+  filterBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.summaryFilter = btn.dataset.sf;
+      filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      renderSummaryCards(state.summaryFilter);
+    });
+  });
+
+  // 初始渲染健康摘要所有对比微图
+  renderSummaryCards(state.summaryFilter);
+
+  // 渲染 8 张核心矢量图
   renderActiveMatrix(root.querySelector("#chActive"), {
     start: data.start,
     end: data.end,
@@ -666,4 +412,61 @@ export async function renderAnalyticsPage(root, app) {
     emptyTitle: "此区间暂无体重记录",
     emptyDesc: "录入体重数据后，这里会呈现区间变化走势与 7 日移动平均线。",
   });
+
+  // 渲染 4 张交互式图形化统计图表（零传统表格）
+  const weeklyHost = root.querySelector("#chWeeklyCombo");
+  const drawWeekly = () => renderWeeklyComboChart(weeklyHost, weeklyStats, state.weeklyMetric);
+  root.querySelector("#weeklyMetricSeg").appendChild(
+    createSegmented(
+      [
+        { value: "minutes", label: "运动时长" },
+        { value: "burn_kcal", label: "运动消耗" },
+        { value: "avg_intake_kcal", label: "日均饮食" },
+      ],
+      state.weeklyMetric,
+      (val) => {
+        state.weeklyMetric = val;
+        drawWeekly();
+      }
+    )
+  );
+  drawWeekly();
+
+  const kindEffHost = root.querySelector("#chKindEfficiency");
+  const drawKindEff = () => renderKindEfficiencyChart(kindEffHost, kindStats, state.kindMetric);
+  root.querySelector("#kindMetricSeg").appendChild(
+    createSegmented(
+      [
+        { value: "kcal", label: "总消耗" },
+        { value: "kcal_per_min", label: "燃脂效率" },
+        { value: "km", label: "总里程" },
+        { value: "sessions", label: "次数" },
+      ],
+      state.kindMetric,
+      (val) => {
+        state.kindMetric = val;
+        drawKindEff();
+      }
+    )
+  );
+  drawKindEff();
+
+  renderMealStructureBars(root.querySelector("#chMealStruct"), slotStats);
+
+  const foodHost = root.querySelector("#chTopFoods");
+  const drawFoods = () => renderTopFoodsChart(foodHost, topFoods, state.foodSort);
+  root.querySelector("#foodSortSeg").appendChild(
+    createSegmented(
+      [
+        { value: "count", label: "按频次" },
+        { value: "kcal", label: "按热量" },
+      ],
+      state.foodSort,
+      (val) => {
+        state.foodSort = val;
+        drawFoods();
+      }
+    )
+  );
+  drawFoods();
 }

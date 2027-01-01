@@ -13,22 +13,17 @@ import os
 import sys
 import time
 
-# Windows 下 QtWebEngine 使用 DirectComposition 在双显卡/遮罩切换时偶发棋盘格或三角撕裂闪烁，
-# 在初始化 Qt 之前显式禁用 DirectComposition，改用稳定交换链渲染。
+# 保留硬件加速，只关闭 Windows 的 DirectComposition 合成路径。
 if sys.platform == "win32":
-    _existing_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-    if "--disable-direct-composition" not in _existing_flags:
-        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
-            f"{_existing_flags} --disable-direct-composition".strip()
-        )
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    if "--disable-direct-composition" not in flags.split():
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --disable-direct-composition".strip()
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from fitpulse.accounts import AccountManager
 from fitpulse.models import FitPulseError
-from fitpulse.ui.main_window import MainWindow
-from fitpulse.ui.theme import apply_theme
 from fitpulse.web.server import FitPulseWebServer
 
 
@@ -53,6 +48,9 @@ def _run_web_server(host: str, port: int) -> int:
 
 
 def _run_classic_desktop(qt_args: list[str]) -> int:
+    from fitpulse.ui.main_window import MainWindow
+    from fitpulse.ui.theme import apply_theme
+
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )

@@ -271,19 +271,26 @@ export async function renderWeightsPage(root, app) {
 
   tableHost.querySelectorAll("[data-del-wt]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
       const day = btn.dataset.delWt;
       const backup = data.items.find((w) => w.day === day);
-      await api.deleteWeight(day);
-      await app.refreshCurrentPage();
-      showToast(`已删除 ${day} 的体重记录`, {
-        undoLabel: "撤销",
-        onUndo: async () => {
-          if (!backup) return;
-          await api.saveWeight({ day: backup.day, kg: backup.kg, replace: true });
-          await app.refreshCurrentPage();
-          showToast(`已恢复 ${backup.day} 体重 ${fmtKg(backup.kg)} kg`);
-        },
-      });
+      try {
+        await api.deleteWeight(day);
+        await app.refreshCurrentPage();
+        showToast(`已删除 ${day} 的体重记录`, {
+          undoLabel: "撤销",
+          onUndo: async () => {
+            if (!backup) return;
+            await api.saveWeight({ day: backup.day, kg: backup.kg, replace: true });
+            await app.refreshCurrentPage();
+            showToast(`已恢复 ${backup.day} 体重 ${fmtKg(backup.kg)} kg`);
+          },
+        });
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || "删除失败", { tone: "warn" });
+      }
     });
   });
 }
